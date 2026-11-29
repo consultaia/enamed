@@ -8449,6 +8449,48 @@ async function garantirVozIA(onProg){ const ia=vozIA(); if(!ia.suporta) throw ne
   if(!confirm("Baixar a voz extra masculina?\n\n• Grátis, roda no seu aparelho\n• Cerca de 60 MB, uma vez só (prefira Wi-Fi)\n• Depois funciona até sem internet")) return false;
   await ia.baixar(onProg); return true; }
 function pararVozPaciente(){ try{ window.speechSynthesis.cancel(); }catch(e){} try{ const a=__audioPac; if(a){ a.pause(); a.onended=null; } }catch(e){} }
+/* Microfone "universal": grava a fala e o worker transcreve (Whisper da Groq, reserva no Gemini).
+   Usado quando o navegador não tem reconhecimento de voz próprio ou o bloqueia (Safari sem Ditado, Firefox).
+   O AudioContext nasce no toque (exigência do Safari); a gravação para sozinha após ~1,5 s de silêncio. */
+function gravacaoSuportada(){ try{ return !!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder); }catch(e){ return false; } }
+function mimeGravacao(){ const c=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus","audio/ogg"]; for(const m of c){ try{ if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m)) return m; }catch(e){} } return ""; }
+function blobParaB64(b){ return new Promise((ok,erro)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result||"").split(",")[1]||""); r.onerror=erro; r.readAsDataURL(b); }); }
+function gravarFala({onInicio,onTexto,onErro,onFim,maxMs,silencioMs,esperaMs}){
+  maxMs=maxMs||30000; silencioMs=silencioMs||1500; esperaMs=esperaMs||8000;
+  let parado=false, cancelado=false, rec=null, stream=null, laco=null, falou=false;
+  const AC=window.AudioContext||window.webkitAudioContext; let ctx=null;
+  try{ if(AC){ ctx=new AC(); if(ctx.resume) ctx.resume(); } }catch(e){ ctx=null; }
+  const api={ parar:()=>{ if(parado) return; parado=true; clearTimeout(laco); try{ if(rec&&rec.state!=="inactive") rec.stop(); else fechar(); }catch(e){ fechar(); } },
+    cancelar:()=>{ cancelado=true; api.parar(); } };
+  const fechar=()=>{ try{ stream&&stream.getTracks().forEach(t=>t.stop()); }catch(e){} try{ ctx&&ctx.close(); }catch(e){} };
+  (async()=>{
+    try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); }
+    catch(e){ fechar(); onErro&&onErro("mic"); onFim&&onFim(); return; }
+    if(parado){ fechar(); onFim&&onFim(); return; }
+    const mime=mimeGravacao(); const partes=[];
+    try{ rec=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream); }catch(e){ fechar(); onErro&&onErro("Não consegui gravar o áudio neste navegador."); onFim&&onFim(); return; }
+    rec.ondataavailable=e=>{ if(e.data&&e.data.size) partes.push(e.data); };
+    rec.onstop=async()=>{ clearTimeout(laco); fechar();
+      if(cancelado||!falou||!partes.length){ if(!cancelado) onTexto&&onTexto(""); onFim&&onFim(); return; }
+      try{ const tipo=(rec.mimeType||mime||"audio/webm"); const blob=new Blob(partes,{type:tipo}); const b64=await blobParaB64(blob);
+        const r=await wfetch("/transcrever",{audio:b64,mime:tipo}); let d={}; try{ d=await r.json(); }catch(e){}
+        if(!r.ok||d.error) throw new Error(d.error||"Não consegui transcrever sua fala agora.");
+        onTexto&&onTexto(String(d.texto||"").trim());
+      }catch(e){ onErro&&onErro(String((e&&e.message)||e)); }
+      onFim&&onFim(); };
+    /* detector de fala: nível de som acima do ruído de fundo */
+    const t0=Date.now(); let ultimaVoz=t0, piso=0, nPiso=0;
+    try{ if(!ctx) throw 0; const src=ctx.createMediaStreamSource(stream); const an=ctx.createAnalyser(); an.fftSize=1024; src.connect(an); const buf=new Float32Array(an.fftSize);
+      const passo=()=>{ if(parado) return; an.getFloatTimeDomainData(buf); let s=0; for(let i=0;i<buf.length;i++) s+=buf[i]*buf[i]; const rms=Math.sqrt(s/buf.length); const agora=Date.now();
+        if(agora-t0<400){ piso=(piso*nPiso+rms)/(++nPiso); } else if(rms>Math.max(0.012,piso*2.5)){ falou=true; ultimaVoz=agora; }
+        if((falou&&agora-ultimaVoz>silencioMs)||(!falou&&agora-t0>esperaMs)||agora-t0>maxMs){ api.parar(); return; }
+        laco=setTimeout(passo,100); };
+      passo();
+    }catch(e){ falou=true; laco=setTimeout(()=>api.parar(),Math.min(maxMs,12000)); } /* sem detector: grava ~12 s (ou até tocar em parar) */
+    rec.start(250); onInicio&&onInicio();
+  })();
+  return api;
+}
 function reconhecedorVoz(){ try{ return window.SpeechRecognition||window.webkitSpeechRecognition||null; }catch(e){ return null; } }
 function vozPacienteCfg(caso){ const c=normExame(caso.cenario||"");
   /* pediatria: quem responde é a mãe; senão, pelo sexo do paciente no cenário */
@@ -8590,7 +8632,7 @@ function OSCEEstacao({caso, onVoltar}){
     setVozNomeOsce(n); try{ PLS.set(VOZ_NOME_KEY,n); }catch(e){} testarVoz(); };
   const recRef=useRef(null); const conversaRef=useRef(false); const enviarRef=useRef(null); const avaliadorDizRef=useRef(null);
   useEffect(()=>{ conversaRef.current=conversaVoz; },[conversaVoz]);
-  useEffect(()=>()=>{ try{ recRef.current&&recRef.current.abort(); }catch(e){} pararVozPaciente(); },[]);
+  useEffect(()=>()=>{ try{ recRef.current&&recRef.current.abort(); }catch(e){} try{ gravRef.current&&gravRef.current.cancelar(); }catch(e){} pararVozPaciente(); },[]);
   const setVoz=v=>{ if(v) destravarVoz(); setVozOn(v); try{ PLS.set("preceptor_osce_voz",v?"1":"0"); }catch(e){} if(!v){ pararVozPaciente(); setFalando(false); } };
   /* ouvir o aluno: transcreve ao vivo na caixa; encerra após ~2 s de silêncio.
      autoEnviar: no modo conversa, manda a fala sozinha ao terminar. */
@@ -8605,8 +8647,27 @@ function OSCEEstacao({caso, onVoltar}){
   /* ouvir o aluno: transcreve ao vivo na caixa; encerra após ~2 s de silêncio.
      autoEnviar: no modo conversa, manda a fala sozinha ao terminar.
      No iPhone o modo contínuo duplica/corta o texto: lá usa uma frase por vez. */
+  const gravRef=useRef(null); const usarGravRef=useRef(!Rec);
+  const podeGravar=workerOk&&gravacaoSuportada(); const podeOuvir=!!Rec||podeGravar;
+  /* microfone por gravação + transcrição no worker (Safari sem Ditado, Firefox, ou quando o reconhecimento do navegador falha) */
+  const ouvirGravando=(autoEnviar)=>{
+    try{ gravRef.current&&gravRef.current.cancelar(); }catch(e){} pararVozPaciente(); setFalando(false); setAvisoVoz("");
+    const base=autoEnviar?"":(document.querySelector("textarea[data-osce]")||{}).value||"";
+    let fala="";
+    setOuvindo(true);
+    gravRef.current=gravarFala({
+      onTexto:t=>{ fala=t; if(t) setEntrada(((base?base.trim()+" ":"")+t).trim()); },
+      onErro:m=>{ setAvisoVoz(m==="mic"?avisoMicNegado():m); if(m==="mic"){ setConversaVoz(false); conversaRef.current=false; } },
+      onFim:()=>{ setOuvindo(false); gravRef.current=null;
+        if(interrompeuRef.current){ interrompeuRef.current=false; return; }
+        const tudo=((base?base.trim()+" ":"")+fala).trim();
+        if(autoEnviar&&conversaRef.current){ if(tudo) enviarRef.current&&enviarRef.current(tudo);
+          else if(!silRef.current){ silRef.current=1; avaliadorDizRef.current&&avaliadorDizRef.current("Doutor, pode prosseguir com o atendimento."); }
+          else { silRef.current=0; setConversaVoz(false); conversaRef.current=false; } } } });
+  };
   const ouvir=(autoEnviar)=>{
-    if(!Rec) return; try{ recRef.current&&recRef.current.abort(); }catch(e){}
+    if(!Rec||usarGravRef.current){ if(podeGravar) ouvirGravando(autoEnviar); return; }
+    try{ recRef.current&&recRef.current.abort(); }catch(e){}
     pararVozPaciente(); setFalando(false); setAvisoVoz("");
     let r; try{ r=new Rec(); }catch(e){ setAvisoVoz(avisoMicNegado()); setConversaVoz(false); return; }
     r.lang="pt-BR"; r.continuous=!(EH_IOS||EH_ANDROID); r.interimResults=true; try{ r.maxAlternatives=1; }catch(e){}
@@ -8618,6 +8679,7 @@ function OSCEEstacao({caso, onVoltar}){
     r.onresult=e=>{ teveResultado=true; const partes=[]; for(let i=0;i<e.results.length;i++) partes.push(e.results[i][0].transcript);
       texto=juntarFalas(partes); setEntrada(junto()); silencio(2200); };
     r.onerror=e=>{ const er=e&&e.error;
+      if((er==="service-not-allowed"||er==="not-allowed"||er==="network"||er==="language-not-supported")&&podeGravar){ usarGravRef.current=true; acabou=true; clearTimeout(timer); setOuvindo(false); if(recRef.current===r) recRef.current=null; setTimeout(()=>ouvirGravando(autoEnviar),50); return; }
       if(er==="not-allowed"||er==="service-not-allowed"){ setAvisoVoz(avisoMicNegado()); setConversaVoz(false); conversaRef.current=false; }
       else if(er==="no-speech"){ setAvisoVoz("Não ouvi nada. Toque de novo e fale mais perto do microfone."); }
       else if(er==="audio-capture"){ setAvisoVoz("Não encontrei o microfone do aparelho."); setConversaVoz(false); conversaRef.current=false; }
@@ -8632,8 +8694,8 @@ function OSCEEstacao({caso, onVoltar}){
     recRef.current=r; setOuvindo(true); silencio(EH_IOS?7000:9000); /* ninguém falou: desiste */
     try{ r.start(); }catch(e){ acabou=true; setOuvindo(false); setAvisoVoz(avisoMicNegado()); setConversaVoz(false); }
   };
-  const pararOuvir=()=>{ try{ recRef.current&&recRef.current.stop(); }catch(e){} };
-  const alternarConversa=()=>{ if(conversaVoz){ setConversaVoz(false); try{ recRef.current&&recRef.current.abort(); }catch(e){} pararVozPaciente(); setFalando(false); return; }
+  const pararOuvir=()=>{ try{ recRef.current&&recRef.current.stop(); }catch(e){} try{ gravRef.current&&gravRef.current.parar(); }catch(e){} };
+  const alternarConversa=()=>{ if(conversaVoz){ setConversaVoz(false); try{ recRef.current&&recRef.current.abort(); }catch(e){} try{ gravRef.current&&gravRef.current.cancelar(); }catch(e){} pararVozPaciente(); setFalando(false); return; }
     destravarVoz(); setConversaVoz(true); conversaRef.current=true; setVoz(true); silRef.current=0;
     if(msgs.length===0&&avaliadorDizRef.current){ avaliadorDizRef.current("Estação: "+caso.titulo+". "+caso.cenario+" Você tem "+Math.round(limiteSeg/60)+" minutos. Pode começar."); return; }
     ouvir(true); };
@@ -8957,8 +9019,8 @@ function OSCEEstacao({caso, onVoltar}){
       <span className="muted" style={{fontSize:12}}>{aoVivo==="ouvindo"?"🔴 Ao vivo — fale normalmente; pode interromper o paciente":aoVivo==="falando"?"🔊 Falando… (pode interromper)":aoVivo==="conectando"?"Preparando o paciente e o examinador…":"Voz real em tempo real: paciente e examinador conversam com você."}</span>
     </div>}
     {!aoVivo && (temTTS||Rec) && <div className="row" style={{gap:8,flexWrap:"wrap",marginBottom:8,alignItems:"center"}}>
-      {Rec && vozAparelho && <button className={"btn sm"+(conversaVoz?"":" ghost")} disabled={!workerOk} onClick={alternarConversa}>{conversaVoz?"⏹ Parar conversa por voz":"🗣️ Conversa por voz (voz do aparelho)"}</button>}
-      {Rec && !conversaVoz && <button className={"btn sm"+(ouvindo?"":" ghost")} onClick={()=>ouvindo?pararOuvir():ouvir(false)}>{ouvindo?"⏹ Parar de ditar":"🎤 Ditar"}</button>}
+      {podeOuvir && vozAparelho && <button className={"btn sm"+(conversaVoz?"":" ghost")} disabled={!workerOk} onClick={alternarConversa}>{conversaVoz?"⏹ Parar conversa por voz":"🗣️ Conversa por voz (voz do aparelho)"}</button>}
+      {podeOuvir && !conversaVoz && <button className={"btn sm"+(ouvindo?"":" ghost")} onClick={()=>ouvindo?pararOuvir():ouvir(false)}>{ouvindo?"⏹ Parar de ditar":"🎤 Ditar"}</button>}
       {temTTS && vozAparelho && <button className={"btn sm"+(vozOn?"":" ghost")} onClick={()=>setVoz(!vozOn)}>{vozOn?"🔊 Paciente fala":"🔇 Paciente em texto"}</button>}
       {temTTS && vozAparelho && vozOn && <select value={vozNomeOsce===VOZ_IA?VOZ_IA:(vozAtualOsce?vozAtualOsce.name:"")} onChange={e=>trocarVoz(e.target.value)} aria-label="Voz do paciente" title="Voz do paciente" style={{maxWidth:210,fontSize:13,padding:"6px 8px"}}>
         {vozesLista.length===0 && <option value="">🔈 Voz do aparelho</option>}
@@ -8971,7 +9033,7 @@ function OSCEEstacao({caso, onVoltar}){
     </div>}
     {typeof vozReserva==="string" && <div style={{fontSize:12.5,marginBottom:8,color:"var(--warn)",lineHeight:1.45}}>⚠️ {vozReserva}</div>}
     {avisoVoz && <div style={{fontSize:12.5,marginBottom:8,color:"var(--warn)",lineHeight:1.45}}>⚠️ {avisoVoz}</div>}
-    {!Rec && temTTS && <div className="muted" style={{fontSize:11.5,marginBottom:6}}>{EH_IOS?"Para falar com o paciente, toque na caixa de texto e use o 🎤 do teclado do iPhone; ligue \"🔊 Paciente fala\" para ouvir a resposta.":"Para falar com o paciente por voz, use o Chrome, o Edge ou o Safari."}</div>}
+    {!podeOuvir && temTTS && <div className="muted" style={{fontSize:11.5,marginBottom:6}}>{EH_IOS?"Para falar com o paciente, toque na caixa de texto e use o 🎤 do teclado do iPhone; ligue \"🔊 Paciente fala\" para ouvir a resposta.":"Para falar com o paciente por voz, use o Chrome, o Edge ou o Safari."}</div>}
     <textarea data-osce="1" rows={2} value={entrada} onChange={e=>setEntrada(e.target.value)}
       placeholder='Pergunte ao paciente, peça exame físico ("vou palpar o abdome") ou exames ("solicito TC de abdome")…'
       onKeyDown={e=>{ if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)) enviar(); }}/>
