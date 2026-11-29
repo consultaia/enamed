@@ -8391,6 +8391,7 @@ function GuiaOSCE({area}){
 /* ---- OSCE por voz: o paciente fala (síntese do navegador) e o aluno fala (reconhecimento pt-BR) ---- */
 const EH_IOS=(()=>{ try{ return /iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1); }catch(e){ return false; } })();
 const EH_ANDROID=(()=>{ try{ return /Android/i.test(navigator.userAgent); }catch(e){ return false; } })();
+const EH_SAFARI_MAC=(()=>{ try{ const u=navigator.userAgent; return /Macintosh/.test(u)&&/Safari/.test(u)&&!/Chrome|Chromium|CriOS|Edg|Firefox/.test(u)&&!(navigator.maxTouchPoints>1); }catch(e){ return false; } })();
 /* Chrome do Android reenvia o trecho já dito em cada resultado ("boa boa noite boa noite..."):
    junta os pedaços descartando o que já estava no texto */
 function juntarFalas(partes){ let acc="";
@@ -8509,10 +8510,12 @@ async function iniciarAoVivo({instrucao, voz, onEstado, onFalaAluno, onFalaPacie
     onEstado&&onEstado("falando"); };
   /* 1) token */
   onEstado&&onEstado("conectando");
+  /* Safari (Mac e iPhone): o áudio só destrava se o AudioContext nascer no próprio toque. Cria os dois antes de qualquer espera. */
+  try{ ctxOut=new AC(); if(ctxOut.resume) ctxOut.resume(); ctxIn=new AC(); if(ctxIn.resume) ctxIn.resume(); }catch(e){}
   const r=await wfetch("/live-token",{}); let d={}; try{ d=await r.json(); }catch(e){}
-  if(!r.ok||d.error||!d.token) throw new Error(d.error||"Conversa ao vivo indisponível agora.");
+  if(!r.ok||d.error||!d.token){ try{ ctxOut&&ctxOut.close(); ctxIn&&ctxIn.close(); }catch(e){} throw new Error(d.error||"Conversa ao vivo indisponível agora."); }
   /* 2) microfone e áudio (precisa acontecer logo após o toque do aluno, por causa do iPhone) */
-  ctxOut=new AC(); try{ await ctxOut.resume(); }catch(e){}
+  if(!ctxOut) ctxOut=new AC(); try{ await ctxOut.resume(); }catch(e){}
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
   /* 3) conecta tentando os modelos na ordem que o worker mandou */
   const conectar=(modelo)=>new Promise((ok,falha)=>{
@@ -8548,7 +8551,7 @@ async function iniciarAoVivo({instrucao, voz, onEstado, onFalaAluno, onFalaPacie
   for(const modelo of (d.modelos||[])){ try{ ws=await conectar(modelo); break; }catch(e){ ultimoErro=e; } }
   if(!ws){ parar(); throw new Error("Não consegui abrir a conversa ao vivo"+(ultimoErro?" ("+ultimoErro.message+")":"")+"."); }
   /* 4) envia o microfone em blocos de ~100 ms, convertido para 16 kHz */
-  ctxIn=new AC(); try{ await ctxIn.resume(); }catch(e){}
+  if(!ctxIn) ctxIn=new AC(); try{ await ctxIn.resume(); }catch(e){}
   fonte=ctxIn.createMediaStreamSource(stream);
   const taxa=ctxIn.sampleRate, passo=taxa/16000; let acum=[], pos=0;
   proc=ctxIn.createScriptProcessor(4096,1,1);
@@ -8596,7 +8599,9 @@ function OSCEEstacao({caso, onVoltar}){
     ? (EH_APP_INSTALADO
         ? "No app instalado na tela inicial, o iPhone pode bloquear o microfone do site. Abra o Preceptor pelo Safari, ou toque na caixa de texto e use o 🎤 do teclado do iPhone."
         : "O iPhone bloqueou o microfone. Em Ajustes → Safari → Microfone, escolha Permitir; e em Ajustes → Geral → Teclado, ative o Ditado. Ou toque na caixa de texto e use o 🎤 do teclado.")
-    : "Permita o uso do microfone (cadeado na barra de endereço) para falar com o paciente.";
+    : (EH_SAFARI_MAC
+        ? "No Safari do Mac, o microfone depende do Ditado do sistema: ative em Ajustes do Sistema → Teclado → Ditado e permita o microfone para o site (Safari → Ajustes → Sites → Microfone). Ou use o Google Chrome, que costuma funcionar melhor."
+        : "Permita o uso do microfone (cadeado na barra de endereço) para falar com o paciente.");
   /* ouvir o aluno: transcreve ao vivo na caixa; encerra após ~2 s de silêncio.
      autoEnviar: no modo conversa, manda a fala sozinha ao terminar.
      No iPhone o modo contínuo duplica/corta o texto: lá usa uma frase por vez. */
