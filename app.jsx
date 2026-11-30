@@ -2620,6 +2620,12 @@ function Auth(){
     try{ window.__funil&&window.__funil(modo==="criar"?"cadastro_tentativa":modo==="entrar"?"login_tentativa":"senha_recuperar"); }catch(e){}
     setBusy(true);setMsg("");setMsgOk(false);setAcaoErro("");
     const em=String(email||"").trim().toLowerCase();
+    /* e-mail digitado errado (ex.: sem @) dá "senha incorreta" no servidor e confunde: avisa antes */
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)||/@(gmail|hotmail|outlook|yahoo)\.(con|co|cm|om)$/.test(em)){
+      try{ window.__funil&&window.__funil("email_invalido",em.indexOf("@")<0?"sem_arroba":"dominio"); }catch(e){}
+      setMsg(em.indexOf("@")<0?"Confira o e-mail: está faltando o @ (ex.: nome@gmail.com).":"Confira o e-mail: o final parece incompleto (ex.: @gmail.com).");
+      setBusy(false); return;
+    }
     try{
       if(modo==="criar"){
         if(String(senha||"").length<6) throw new Error("Password should be at least 6 characters");
@@ -3290,7 +3296,10 @@ const FLAG_TAB={ENAMED:"enamed",TPI:"tpi",TECM:"tecm",REVALIDA:"revalida",ENARE:
 function Shell({session}){
   const uid=session.user.id;
   const TABS_OK=["faculdade","inicio","trilha","dicas","praticar","provas","graduacao","internato","enamed","tpi","tecm","revalida","enare","sus","usp","flash","videos","suporte","dash"];
+  /* métrica: quais áreas do app são abertas (1 registro por área por carregamento da página) */
+  const abasLogRef=useRef({});
   const [tab,setTab]=useState(()=>{try{let t=PLS.get("preceptor_tab"); if(t==="strix") t="sus"; return (t&&TABS_OK.indexOf(t)>=0)?t:"inicio"}catch(e){return "inicio"}});
+  useEffect(()=>{ try{ if(!tab||abasLogRef.current[tab]) return; abasLogRef.current[tab]=1; window.__funil&&window.__funil("aba_aberta",String(tab)); }catch(e){} },[tab]);
   useEffect(()=>{PLS.set("preceptor_tab",tab)},[tab]);
   const [tema,setTema]=useState(()=>{try{return localStorage.getItem("enamed_tema")||"escuro"}catch(e){return "escuro"}});
   useEffect(()=>{document.documentElement.setAttribute("data-tema",tema);try{localStorage.setItem("enamed_tema",tema)}catch(e){}},[tema]);
