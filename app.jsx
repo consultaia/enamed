@@ -4855,8 +4855,10 @@ function AdminMetricas({sb}){
   const [busy,setBusy]=useState(false);
   const [seg,setSeg]=useState("todos");
   const [busca,setBusca]=useState("");
+  const [osce,setOsce]=useState(null);
   const carregar=async()=>{
     setBusy(true); setErro("");
+    sb.rpc("admin_metricas_osce").then(r=>setOsce(r&&!r.error?r.data:{erro:(r&&r.error&&r.error.message)||"?"}),e=>setOsce({erro:String(e&&e.message||e)}));
     try{
       const [a,b]=await Promise.all([sb.rpc("admin_metricas"), sb.rpc("admin_alunos")]);
       if(a.error) throw new Error(a.error.message); if(b.error) throw new Error(b.error.message);
@@ -4868,8 +4870,10 @@ function AdminMetricas({sb}){
   const fmt=n=>(n===null||n===undefined)?"—":(typeof n==="number"?n.toLocaleString("pt-BR"):n);
   const brl=v=>"R$ "+(parseFloat(v)||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   const K=({t,v,sub,cor})=><div className="card" style={{padding:"12px 14px"}}><div className="muted" style={{fontSize:11,textTransform:"uppercase",letterSpacing:".05em"}}>{t}</div><div style={{fontSize:26,fontWeight:700,lineHeight:1.1,marginTop:4,color:cor||"inherit"}}>{v}</div>{sub&&<div className="muted" style={{fontSize:12,marginTop:3}}>{sub}</div>}</div>;
-  const segs=[["todos","Todos"],["pagos","Pagos"],["cortesia","Cortesia"],["trial","Em trial"],["free","Free"],["usam_nao_pagam","Usam e não pagaram"],["nunca_usaram","Nunca responderam"],["quer_assinar","Disseram sim/talvez"]];
+  const segs=[["todos","Todos"],["pagos","Pagos"],["cortesia","Cortesia"],["trial","Em trial"],["free","Free"],["usam_nao_pagam","Usam e não pagaram"],["nunca_usaram","Nunca responderam"],["pagos_parados","Pagantes parados 14 d"],["quer_assinar","Disseram sim/talvez"]];
   const pagoDe=x=>x.plano&&x.plano!=="free"&&x.plano!=="cortesia";
+  /* pagante sem responder questão há 14 dias (calculado a partir da lista de alunos) */
+  const paradoPago=x=>pagoDe(x)&&(!x.ultima_questao||(Date.now()-new Date(x.ultima_questao).getTime())>14*864e5);
   const lista=alunos.filter(x=>{
     if(busca && !(x.email||"").toLowerCase().includes(busca.toLowerCase())) return false;
     if(seg==="pagos") return pagoDe(x);
@@ -4878,6 +4882,7 @@ function AdminMetricas({sb}){
     if(seg==="free") return !pagoDe(x)&&x.plano!=="cortesia"&&!x.trial_ativa;
     if(seg==="usam_nao_pagam") return !pagoDe(x)&&x.plano!=="cortesia"&&(x.questoes_respondidas||0)>=5;
     if(seg==="nunca_usaram") return (x.questoes_respondidas||0)===0;
+    if(seg==="pagos_parados") return paradoPago(x);
     if(seg==="quer_assinar") return !pagoDe(x)&&(x.intencao==="sim"||x.intencao==="talvez");
     return true;
   });
@@ -4906,7 +4911,7 @@ function AdminMetricas({sb}){
       </div>; })()}
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10}}>
       <K t="Assinantes pagos" v={fmt(m.pagos_ativos)} sub={"+"+fmt(m.pagos_30d)+" nos últimos 30 d"} cor="var(--gold)"/>
-      <K t="Receita (assinantes atuais)" v={brl(m.receita_ativa)} sub={fmt(m.pagos_fundador)+" a R$ 49,90 · "+fmt(m.pagos_novo_preco)+" no preço novo"} cor="var(--gold)"/>
+      <K t="Receita (assinantes atuais)" v={brl(m.receita_ativa)} sub={fmt(m.pagos_fundador)+" a R$ 49,90 · "+fmt(m.pagos_novo_preco)+" a R$ 89,90"+(m.pagos_outros?" · "+fmt(m.pagos_outros)+" outros planos":"")} cor="var(--gold)"/>
       <K t="Cortesias ativas" v={fmt(m.cortesias_ativas)}/>
       <K t="Em teste grátis" v={fmt(m.trials_ativas)} sub={"inclui quem ainda não respondeu · "+fmt(m.free_sem_plano)+" com teste encerrado"}/>
       <K t="Expiram em 30 d" v={fmt(m.expiram_30d)} sub="renovação a cobrar"/>
@@ -4921,6 +4926,34 @@ function AdminMetricas({sb}){
       <K t="Metas batidas 7 d" v={fmt(m.metas_batidas_7d)} sub="dias perfeitos"/>
       <K t="Respostas (total)" v={fmt(m.respostas_total)}/>
     </div>
+    {(()=>{ const pagos=alunos.filter(pagoDe), par=pagos.filter(paradoPago), nunca=pagos.filter(x=>(x.questoes_respondidas||0)===0); if(!pagos.length) return null;
+      return <div className="card" style={{borderColor:"var(--gold)"}}>
+        <div className="row" style={{justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+          <div style={{minWidth:0}}><b>⚠️ Pagantes sem responder questão há 14 dias: {par.length} de {pagos.length}</b>
+            <div className="muted" style={{fontSize:12,marginTop:3}}>{nunca.length} nunca responderam nenhuma. "Ativos" conta só quem respondeu questão: aulas, Super Revisão, flashcards e OSCE não entram nessa conta.</div></div>
+          <button className="btn ghost sm" onClick={()=>setSeg("pagos_parados")}>Ver lista</button>
+        </div>
+      </div>; })()}
+    {osce&&!osce.erro&&(()=>{ const per=osce.periodos||[], p7=per.find(x=>x.dias===7)||{}, p30=per.find(x=>x.dias===30)||{};
+      const NOM={ao_vivo:"Voz ao vivo (IA)",voz_aparelho:"Voz do aparelho",voz_aparelho_gravacao:"Voz do aparelho + gravação",texto:"Texto"};
+      const MOT={credito:"Crédito/cota do Google",limite_google:"Limite diário do Google",limite_aluno:"Limite do aluno",conexao:"Conexão",microfone_negado:"Microfone negado",outro:"Outro"};
+      const nomeEst=id=>{ try{ for(const k of Object.keys(window.OSCE_BANCO||{})){ const c=((window.OSCE_BANCO[k]||{}).casos||window.OSCE_BANCO[k]||[]); const a=Array.isArray(c)?c:[]; const e=a.find(z=>z&&z.id===id); if(e) return e.titulo||e.nome||id; } }catch(e){} return id; };
+      const vivoTot=(+p30.vivo_ok||0)+(+p30.vivo_falha||0);
+      return <div className="card">
+        <b>🩺 Estação OSCE · 7 e 30 dias</b>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10,marginTop:10}}>
+          <K t="Estações abertas" v={fmt(p7.abertas||0)+" · "+fmt(p30.abertas||0)} sub="7 d · 30 d"/>
+          <K t="Concluídas" v={fmt(p7.concluidas||0)+" · "+fmt(p30.concluidas||0)} sub="7 d · 30 d"/>
+          <K t="Aparelhos" v={fmt(p7.aparelhos||0)+" · "+fmt(p30.aparelhos||0)} sub="distintos · 7 d · 30 d"/>
+          <K t="Nota média 30 d" v={p30.nota_media!=null?p30.nota_media+"%":"—"} sub="aprovação a partir de 70%"/>
+          <K t="Voz ao vivo 30 d" v={vivoTot?pct(+p30.vivo_ok||0,vivoTot):"—"} sub={fmt(+p30.vivo_ok||0)+" ok · "+fmt(+p30.vivo_falha||0)+" falhas · "+fmt(+p30.transcricoes||0)+" gravações transcritas"}/>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14,marginTop:12,fontSize:13}}>
+          <div><b style={{fontSize:13}}>Modo usado · 30 d</b>{(osce.modos_30d||[]).map(x=><div key={x.modo} className="row" style={{justifyContent:"space-between",padding:"2px 0"}}><span>{NOM[x.modo]||x.modo}</span><b>{x.n}</b></div>)}{!(osce.modos_30d||[]).length&&<div className="muted">Sem dados ainda.</div>}</div>
+          <div><b style={{fontSize:13}}>Por que a voz ao vivo falhou · 30 d</b>{(osce.falhas_vivo_30d||[]).map(x=><div key={x.motivo} className="row" style={{justifyContent:"space-between",padding:"2px 0"}}><span>{MOT[x.motivo]||x.motivo}</span><b>{x.n}</b></div>)}{!(osce.falhas_vivo_30d||[]).length&&<div className="muted">Nenhuma falha registrada.</div>}</div>
+          <div><b style={{fontSize:13}}>Estações mais abertas · 30 d</b>{(osce.top_estacoes_30d||[]).map(x=><div key={x.estacao} className="row" style={{justifyContent:"space-between",gap:8,padding:"2px 0"}}><span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis"}}>{nomeEst(x.estacao)}</span><b style={{whiteSpace:"nowrap"}}>{x.abertas}</b></div>)}{!(osce.top_estacoes_30d||[]).length&&<div className="muted">Sem dados ainda.</div>}</div>
+        </div>
+      </div>; })()}
 
     <div className="card">
       <b>Funil · cadastros dos últimos 30 dias</b>
@@ -4940,7 +4973,7 @@ function AdminMetricas({sb}){
       <div className="card"><b>Por área · 30 dias</b>
         <div style={{marginTop:8,fontSize:13}}>{(m.por_area_30d||[]).map(x=><div key={x.area} className="row" style={{justifyContent:"space-between",padding:"3px 0"}}><span>{x.area}</span><span style={{fontFamily:"var(--mono)"}}>{fmt(x.n)} q · {x.acuracia}%</span></div>)}</div>
         <b style={{display:"block",marginTop:12}}>Questões mais erradas · 90 d</b>
-        <div style={{marginTop:6,fontSize:12}}>{(m.mais_erradas||[]).map(x=><div key={x.questao_id} style={{padding:"3px 0",borderTop:"1px solid var(--line)"}}><span style={{color:"var(--bad,#ff6b6b)",fontFamily:"var(--mono)"}}>{x.erro}% erro</span> <span className="muted">· {x.n} resp.</span> · {x.area} · {x.tema||x.questao_id}</div>)}</div>
+        <div style={{marginTop:6,fontSize:12}}>{(m.mais_erradas||[]).map(x=><div key={x.questao_id} style={{padding:"3px 0",borderTop:"1px solid var(--line)"}}><span style={{color:"var(--bad,#ff6b6b)",fontFamily:"var(--mono)"}}>{x.erro}% erro</span>{x.alunos!=null&&<span className="muted"> · {x.alunos} alunos</span>} <span className="muted">· {x.n} resp.</span> · {x.area} · {x.tema||x.questao_id}</div>)}</div>
       </div>
     </div>
 
@@ -8656,7 +8689,7 @@ function OSCEEstacao({caso, onVoltar}){
     let fala="";
     setOuvindo(true);
     gravRef.current=gravarFala({
-      onTexto:t=>{ fala=t; if(t) setEntrada(((base?base.trim()+" ":"")+t).trim()); },
+      onTexto:t=>{ fala=t; if(t){ setEntrada(((base?base.trim()+" ":"")+t).trim()); try{ window.__funil&&window.__funil("osce_transcricao",caso.id,null,true); }catch(_e){} } },
       onErro:m=>{ setAvisoVoz(m==="mic"?avisoMicNegado():m); if(m==="mic"){ setConversaVoz(false); conversaRef.current=false; } },
       onFim:()=>{ setOuvindo(false); gravRef.current=null;
         if(interrompeuRef.current){ interrompeuRef.current=false; return; }
@@ -8700,8 +8733,14 @@ function OSCEEstacao({caso, onVoltar}){
     if(msgs.length===0&&avaliadorDizRef.current){ avaliadorDizRef.current("Estação: "+caso.titulo+". "+caso.cenario+" Você tem "+Math.round(limiteSeg/60)+" minutos. Pode começar."); return; }
     ouvir(true); };
   const [msgs,setMsgs]=useState([]);      // [{de:'aluno'|'paciente', txt}]
+  /* métricas do OSCE (tabela funil): estação aberta e o modo usado na 1ª fala do aluno */
+  const modoLogRef=useRef(false);
+  useEffect(()=>{ try{ window.__funil&&window.__funil("osce_aberta",caso.id+"|"+(caso.areaK||caso.area||"")); }catch(e){} },[caso.id]);
   /* conversa ao vivo (beta): fala com fala, interrompível */
   const [aoVivo,setAoVivo]=useState(null); // null | conectando | ouvindo | falando
+  useEffect(()=>{ if(modoLogRef.current||!msgs.some(m=>m&&m.de==="aluno")) return; modoLogRef.current=true;
+    const modo=aoVivo?"ao_vivo":(conversaVoz?(usarGravRef.current?"voz_aparelho_gravacao":"voz_aparelho"):"texto");
+    try{ window.__funil&&window.__funil("osce_modo",modo+"|"+caso.id); }catch(e){} },[msgs]);
   const aoVivoRef=useRef(null);
   useEffect(()=>()=>{ try{ aoVivoRef.current&&aoVivoRef.current.parar(); }catch(e){} },[]);
   /* voz real (Gemini Live) é o padrão; a voz do aparelho só entra se a voz real não estiver disponível (crédito, conexão, navegador) */
@@ -8816,13 +8855,16 @@ function OSCEEstacao({caso, onVoltar}){
         onFalaAluno:t=>{ ultAtivRef.current=Date.now(); silVivoRef.current=false; setMsgs(m=>anexarExames([...m,{de:"aluno",txt:t}],t)); },
         onFalaPaciente:t=>{ ultAtivRef.current=Date.now(); setMsgs(m=>anexarExames([...m,...separarAvaliador(t)],"",t)); },
         onErro:msg=>setAvisoVoz(msg)});
+      try{ window.__funil&&window.__funil("osce_vivo_ok",caso.id); }catch(_e){}
       if(vazio) aoVivoRef.current.falar("[ESTAÇÃO] Leia em voz alta, como examinador, de forma natural: 'Estação: "+caso.titulo+". "+String(caso.cenario||"").replace(/'/g,"")+" Você tem "+Math.round(limiteSeg/60)+" minutos. Pode começar.' Depois fique em silêncio e aguarde o estudante.");
     }catch(e){ aoVivoRef.current=null; setAoVivo(null);
       const nome=e&&e.name;
+      try{ const m=String((e&&e.message)||""); const motivo=(nome==="NotAllowedError"||nome==="SecurityError")?"microfone_negado":/credit|prepay|billing/i.test(m)?"credito":/limite de conversas ao vivo/i.test(m)?"limite_aluno":/quota|resource.?exhausted|429|1011|limit/i.test(m)?"limite_google":/tempo esgotado|conex|network|fetch/i.test(m)?"conexao":"outro";
+        window.__funil&&window.__funil("osce_vivo_falha",motivo+"|"+caso.id+"|"+m.slice(0,120)); }catch(_e){}
       if(nome==="NotAllowedError"||nome==="SecurityError"){ setAvisoVoz(avisoMicNegado()); return; }
       /* sem crédito ou sem conexão com a voz real: cai na voz do aparelho */
       setVozReserva(((e&&e.message)||"A conversa com voz real não está disponível agora.")+" Seguindo com a voz do aparelho.");
-      if(Rec){ destravarVoz(); setConversaVoz(true); conversaRef.current=true; setVozOn(true); silRef.current=0; if(vazio&&avaliadorDizRef.current) avaliadorDizRef.current("Estação: "+caso.titulo+". "+caso.cenario+" Você tem "+Math.round(limiteSeg/60)+" minutos. Pode começar."); else ouvir(true); } }
+      if(Rec||podeGravar){ destravarVoz(); setConversaVoz(true); conversaRef.current=true; setVozOn(true); silRef.current=0; if(vazio&&avaliadorDizRef.current) avaliadorDizRef.current("Estação: "+caso.titulo+". "+caso.cenario+" Você tem "+Math.round(limiteSeg/60)+" minutos. Pode começar."); else ouvir(true); } }
   };
 
   /* Correção rígida: o examinador precisa citar o TRECHO do aluno que comprova cada item;
@@ -8908,6 +8950,7 @@ function OSCEEstacao({caso, onVoltar}){
       if(limitado) fb+="\n\nNota limitada a "+teto+"%: o atendimento foi curto demais ("+falasAluno.length+" falas, "+palavras+" palavras). Na prova, cada etapa (anamnese, exame, hipótese, exames, conduta) precisa ser verbalizada.";
       if(semEvid) fb+="\n\n"+semEvid+" item(ns) zerado(s) por falta de evidência na sua fala.";
       setResultado({itens:detalhe,nota:detalhe.filter(x=>x.ok).length,pontos,pct,feedback:fb,erros,aprovado:pct>=70});
+      try{ window.__funil&&window.__funil("osce_concluida",pct+"|"+caso.id); }catch(_e){}
     }catch(e){
       setResultado({itens:itens.map(t=>({texto:t,ok:false,nivel:0})),nota:0,pct:0,feedback:"Não consegui corrigir automaticamente ("+e.message+"). Confira o checklist abaixo manualmente."});
     }
