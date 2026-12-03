@@ -2224,6 +2224,12 @@ function obGravar(uid,arr){
 /* Banco de questões guardado no aparelho (IndexedDB): baixa só quando muda (contagem,
    último id ou QUESTOES_VER), e o download, quando precisa, vai em paralelo. Antes o app
    baixava ~36 MB a cada abertura e podia travar celulares mais simples. */
+/* App da Play Store (TWA): abre com ?origem=play. Guardado só na sessão, porque o TWA divide o
+   armazenamento com o Chrome do aparelho e o site no navegador deve continuar vendendo normalmente.
+   Na versão de loja não há compra nem preço (assinatura é feita fora do app). */
+function ehLoja(){ try{ if(window.__LOJA!==undefined) return window.__LOJA;
+  const q=new URLSearchParams(location.search); if(q.get("origem")==="play"||String(document.referrer||"").indexOf("android-app://")===0) sessionStorage.setItem("preceptor_loja","play");
+  window.__LOJA=sessionStorage.getItem("preceptor_loja")==="play"; return window.__LOJA; }catch(e){ return false; } }
 const QUESTOES_VER="2026.11.26";
 function idbAbrir(){ return new Promise((ok,erro)=>{ try{ const r=indexedDB.open("preceptor",1);
   r.onupgradeneeded=()=>{ try{ r.result.createObjectStore("kv"); }catch(e){} }; r.onsuccess=()=>ok(r.result); r.onerror=()=>erro(r.error); }catch(e){ erro(e); } }); }
@@ -4768,8 +4774,8 @@ function TourInicial({isPro,trialAtivo,onFim}){
     isPro
       ? {alvo:"tour-pill",titulo:"Você é PRO ⭐",txt:"IA liberada: tira-dúvida em cada aula, 'explica de outro jeito', OSCE com paciente e examinador simulados, gerar questão inédita e resolver por foto. Bons estudos!"}
       : (trialAtivo
-        ? {alvo:"tour-pill",titulo:"Teste grátis ativo",txt:"Você tem 24 horas de acesso completo ao conteúdo, contadas a partir da sua primeira questão respondida. A IA (tira-dúvida, OSCE, gerar questão, resolver por foto) é exclusiva do PRO — "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses, Pix, sem renovação automática."}
-        : {alvo:"tour-pill",titulo:"Demonstração",txt:"Você vê uma amostra do método. O PRO libera mais de 4.200 questões, provas oficiais, simulados, OSCE e toda a IA — "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses."})
+        ? {alvo:"tour-pill",titulo:"Teste grátis ativo",txt:"Você tem 24 horas de acesso completo ao conteúdo, contadas a partir da sua primeira questão respondida. A IA (tira-dúvida, OSCE, gerar questão, resolver por foto) é exclusiva do PRO"+(ehLoja()?".":" — "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses, Pix, sem renovação automática.")}
+        : {alvo:"tour-pill",titulo:"Demonstração",txt:"Você vê uma amostra do método. O PRO libera mais de 4.200 questões, provas oficiais, simulados, OSCE e toda a IA"+(ehLoja()?".":" — "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses.")})
   ].filter(Boolean);
   const p=passos[passo];
   const [podeInstalar,setPodeInstalar]=useState(()=>!!window.__PWA_PROMPT);
@@ -5199,6 +5205,33 @@ function CadernoErros({store}){
 
 /* =================== SUPORTE (aluno fala direto com você) =================== */
 const SUPORTE_CATS = {bug:"Bug técnico",cobranca:"Cobrança/assinatura",duvida:"Dúvida sobre conteúdo",sugestao:"Sugestão",outro:"Outro"};
+/* Exclusão de conta (exigida pelas lojas e pela LGPD). Apaga os dados do Preceptor; o login só é
+   apagado se a pessoa não usar outro produto com o mesmo acesso (função excluir_minha_conta no banco). */
+function ExcluirConta(){
+  const [aberto,setAberto]=useState(false), [txt,setTxt]=useState(""), [busy,setBusy]=useState(false), [msg,setMsg]=useState("");
+  const excluir=async()=>{ setBusy(true); setMsg("");
+    try{ const {data,error}=await sb.rpc("excluir_minha_conta"); if(error) throw error;
+      try{ Object.keys(localStorage).filter(k=>/^(preceptor_|sb-)/.test(k)).forEach(k=>localStorage.removeItem(k)); sessionStorage.clear(); }catch(e){}
+      try{ indexedDB.deleteDatabase("preceptor"); }catch(e){}
+      alert(data&&data.login_excluido?"Sua conta e seus dados foram excluídos.":"Seus dados do Preceptor foram excluídos. Seu login foi mantido porque é usado em outro serviço.");
+      try{ await sb.auth.signOut(); }catch(e){} location.reload();
+    }catch(e){ setMsg("Não consegui excluir agora. Tente de novo em instantes ou fale com o suporte acima."); }
+    setBusy(false); };
+  return <div className="card" style={{marginTop:14}}>
+    <b>Excluir minha conta</b>
+    <div className="muted" style={{fontSize:13,marginTop:6}}>Apaga de forma definitiva suas respostas, revisões, flashcards, metas, anotações e assinatura. Não dá para desfazer.</div>
+    {!aberto ? <button className="btn ghost sm" style={{marginTop:10}} onClick={()=>setAberto(true)}>Quero excluir minha conta</button>
+    : <div style={{marginTop:10}}>
+        <label style={{fontSize:13}}>Para confirmar, digite <b>EXCLUIR</b>:</label>
+        <input value={txt} onChange={e=>setTxt(e.target.value)} style={{maxWidth:200,margin:"6px 0 0"}}/>
+        <div className="row" style={{gap:8,marginTop:10,flexWrap:"wrap"}}>
+          <button className="btn sm" style={{background:"var(--bad,#c0392b)",borderColor:"var(--bad,#c0392b)",color:"#fff"}} disabled={busy||txt.trim().toUpperCase()!=="EXCLUIR"} onClick={excluir}>{busy?"Excluindo…":"Excluir definitivamente"}</button>
+          <button className="btn ghost sm" onClick={()=>{setAberto(false);setTxt("");}}>Cancelar</button>
+        </div>
+        {msg && <div className="muted" style={{fontSize:13,marginTop:8}}>{msg}</div>}
+      </div>}
+  </div>;
+}
 function Suporte({uid}){
   const [categoria,setCategoria]=useState("bug");
   const [msg,setMsg]=useState("");
@@ -5262,6 +5295,7 @@ function Suporte({uid}){
         {t.resposta && <div style={{fontSize:13.5,marginTop:8,padding:"8px 10px",background:"var(--panel2)",borderRadius:10,borderLeft:"3px solid var(--acc)"}}><b style={{color:"var(--acc)"}}>Resposta:</b> {t.resposta}</div>}
       </div>)}</div>
     </div>}
+    <ExcluirConta/>
   </div>;
 }
 function AdminSuporte(){
@@ -8039,7 +8073,7 @@ function OSCE({onVoltar}){
   if(caso) return <OSCEEstacao caso={caso} onVoltar={()=>setCaso(null)}/>;
   if(!window.__PRO) return <div>
     <button className="btn ghost sm" onClick={onVoltar}>← Voltar</button>
-    <div className="lock" style={{marginTop:12,textAlign:"left"}}><b>Estações OSCE com IA são exclusivas do PRO</b><div className="muted" style={{fontSize:13,marginTop:6}}>Paciente simulado que responde ao seu atendimento e examinador que pontua o checklist. {((window.__PRECO||{}).txt||"R$ 49,90")} por 6 meses, Pix, sem renovação automática.</div><button className="btn sm" style={{marginTop:10}} onClick={async()=>{ const ok=window.__RECONFERIR_PRO?await window.__RECONFERIR_PRO():false; if(ok) reavaliar(x=>x+1); else window.__ABRIR_ASSINAR&&window.__ABRIR_ASSINAR(); }}>Liberar a IA</button></div>
+    <div className="lock" style={{marginTop:12,textAlign:"left"}}><b>Estações OSCE com IA são exclusivas do PRO</b><div className="muted" style={{fontSize:13,marginTop:6}}>Paciente simulado que responde ao seu atendimento e examinador que pontua o checklist.{ehLoja()?"":" "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses, Pix, sem renovação automática."}</div><button className="btn sm" style={{marginTop:10}} onClick={async()=>{ const ok=window.__RECONFERIR_PRO?await window.__RECONFERIR_PRO():false; if(ok) reavaliar(x=>x+1); else window.__ABRIR_ASSINAR&&window.__ABRIR_ASSINAR(); }}>{ehLoja()?"Verificar meu acesso":"Liberar a IA"}</button></div>
   </div>;
   if(acls) return <SimuladorACLS onVoltar={()=>{ setAcls(false); irAoTopo(); }}/>;
   const casosArea = window.OSCE_BANCO[areaSel]||[];
@@ -10458,7 +10492,27 @@ function PainelFaculdade({turmas}){
   </div>;
 }
 
-function Assinar({uid,email,onClose,onVerificar,venceu}){
+/* Versão de loja: sem compra, sem preço e sem indicar onde comprar. */
+function AssinarLoja({onClose,onVerificar}){
+  const [busy,setBusy]=useState(false), [msg,setMsg]=useState("");
+  const verificar=async()=>{ setBusy(true); setMsg(""); try{ await (onVerificar&&onVerificar()); }catch(e){} setBusy(false); setMsg("Se o seu acesso já estiver liberado, ele aparece em instantes. Se não aparecer, fale com o suporte na aba Suporte."); };
+  const overlay={position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",padding:18,zIndex:50};
+  return <div style={overlay} onClick={onClose}>
+    <div className="card" style={{maxWidth:420,width:"100%"}} onClick={e=>e.stopPropagation()}>
+      <div className="row" style={{justifyContent:"space-between",marginBottom:6}}>
+        <h3 style={{fontSize:18}}>Acesso completo</h3><span className="link" onClick={onClose}>fechar</span>
+      </div>
+      <div className="muted" style={{fontSize:14,lineHeight:1.55}}>Este conteúdo faz parte do acesso completo, que ainda não está liberado na sua conta. Este aplicativo não realiza compras.</div>
+      {msg && <div className="muted" style={{fontSize:13,marginTop:10}}>{msg}</div>}
+      <div className="row" style={{gap:8,marginTop:14,flexWrap:"wrap"}}>
+        <button className="btn" disabled={busy} onClick={verificar}>{busy?"Verificando…":"Já tenho acesso — verificar"}</button>
+        <button className="btn ghost" onClick={onClose}>Voltar</button>
+      </div>
+    </div>
+  </div>;
+}
+function Assinar(p){ return ehLoja()?<AssinarLoja {...p}/>:<AssinarSite {...p}/>; }
+function AssinarSite({uid,email,onClose,onVerificar,venceu}){
   const [etapa,setEtapa]=useState("plano"); // plano | carregando | pix | sucesso | erro
   const [pix,setPix]=useState(null);
   const [cpf,setCpf]=useState("");
