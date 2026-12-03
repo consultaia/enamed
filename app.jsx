@@ -6197,6 +6197,14 @@ function Pomodoro(){
 
 function ImgQuestao({src}){
   if(!src) return null;
+  /* ECG desenhado pelo próprio app: imagem = "ecg:" + {"achado","laudo"} (o laudo só gera o traçado, não aparece) */
+  if(String(src).indexOf("ecg:")===0){ let e=null; try{ e=JSON.parse(String(src).slice(4)); }catch(x){}
+    if(!e) return null;
+    return <div style={{margin:"8px 0 10px"}}>
+      <div className="tag" style={{color:"var(--acc-txt)",marginBottom:6}}>📈 ELETROCARDIOGRAMA · 25 mm/s · 10 mm/mV</div>
+      <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch"}}><div style={{minWidth:640}}><ECGSintetico ecg={e}/></div></div>
+      <div className="muted" style={{fontSize:11.5,marginTop:4}}>No celular, deslize o traçado para o lado.</div>
+    </div>; }
   return <div style={{margin:"8px 0 10px"}}><img src={src} alt="Imagem da questão" loading="lazy" style={{maxWidth:"100%",maxHeight:520,borderRadius:10,border:"1px solid var(--line)",display:"block",background:"#fff"}}/></div>;
 }
 /* Questões marcadas (⭐) com anotação pessoal. Ficam no aparelho e, se a tabela
