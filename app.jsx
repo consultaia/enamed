@@ -5205,6 +5205,34 @@ function CadernoErros({store}){
 
 /* =================== SUPORTE (aluno fala direto com você) =================== */
 const SUPORTE_CATS = {bug:"Bug técnico",cobranca:"Cobrança/assinatura",duvida:"Dúvida sobre conteúdo",sugestao:"Sugestão",outro:"Outro"};
+/* Cancelar a renovação da assinatura mensal no cartão (Mercado Pago). O acesso já pago continua até vencer.
+   O servidor cancela no Mercado Pago (/cancelar-assinatura) mas não marca o banco: o aparelho guarda que já cancelou. */
+function CancelarMensal({uid}){
+  const [ass,setAss]=useState(null), [conf,setConf]=useState(false), [busy,setBusy]=useState(false), [msg,setMsg]=useState(""), [feito,setFeito]=useState(false);
+  useEffect(()=>{ if(!uid||!sb) return; sb.from("assinaturas").select("plano,status,expira_em,referencia,criado_em").eq("user_id",uid).eq("plano","mensal").eq("status","ativa").order("criado_em",{ascending:false}).limit(1)
+    .then(({data})=>{ const a=(data||[])[0]; if(a&&a.plano==="mensal"&&(!a.expira_em||new Date(a.expira_em)>new Date())){ setAss(a); try{ if(localStorage.getItem("preceptor_mensal_cancelado_"+(a.referencia||""))==="1") setFeito(true); }catch(e){} } },()=>{}); },[uid]);
+  if(!ass) return null;
+  const ate=ass.expira_em?new Date(ass.expira_em).toLocaleDateString("pt-BR"):"o fim do mês pago";
+  const cancelar=async()=>{ setBusy(true); setMsg("");
+    try{ const r=await wfetch("/cancelar-assinatura",{}); let d={}; try{ d=await r.json(); }catch(e){}
+      if(!r.ok||d.error) throw new Error(typeof d.error==="string"?d.error:"Não consegui cancelar agora.");
+      try{ localStorage.setItem("preceptor_mensal_cancelado_"+(ass.referencia||""),"1"); }catch(e){} setFeito(true); setConf(false);
+    }catch(e){ setMsg((e&&e.message)||"Não consegui cancelar agora. Tente de novo em instantes ou fale com o suporte acima."); }
+    setBusy(false); };
+  return <div className="card" style={{marginTop:14}}>
+    <b>Assinatura mensal no cartão</b>
+    {feito ? <div style={{fontSize:13.5,marginTop:6}}>✅ Renovação cancelada. Nenhuma nova cobrança será feita, e seu acesso continua até <b>{ate}</b>.</div>
+    : <>
+      <div className="muted" style={{fontSize:13,marginTop:6}}>Renova todo mês no cartão. Ao cancelar, não há nova cobrança e o acesso continua até <b>{ate}</b>.</div>
+      {!conf ? <button className="btn ghost sm" style={{marginTop:10}} onClick={()=>setConf(true)}>Cancelar renovação</button>
+      : <div className="row" style={{gap:8,marginTop:10,flexWrap:"wrap"}}>
+          <button className="btn sm" disabled={busy} onClick={cancelar}>{busy?"Cancelando…":"Confirmar cancelamento"}</button>
+          <button className="btn ghost sm" onClick={()=>setConf(false)}>Manter assinatura</button>
+        </div>}
+      {msg && <div className="muted" style={{fontSize:13,marginTop:8}}>{msg}</div>}
+    </>}
+  </div>;
+}
 /* Exclusão de conta (exigida pelas lojas e pela LGPD). Apaga os dados do Preceptor; o login só é
    apagado se a pessoa não usar outro produto com o mesmo acesso (função excluir_minha_conta no banco). */
 function ExcluirConta(){
@@ -5295,6 +5323,7 @@ function Suporte({uid}){
         {t.resposta && <div style={{fontSize:13.5,marginTop:8,padding:"8px 10px",background:"var(--panel2)",borderRadius:10,borderLeft:"3px solid var(--acc)"}}><b style={{color:"var(--acc)"}}>Resposta:</b> {t.resposta}</div>}
       </div>)}</div>
     </div>}
+    <CancelarMensal uid={uid}/>
     <ExcluirConta/>
   </div>;
 }
