@@ -9853,6 +9853,7 @@ function EstudarAssunto({t,store,avaliarDominio,registrar,irTreinar,isPro,onAssi
 
     {/* ETAPA 0 — AULA */}
     {etapa===0 && <div>
+      <ComecePorAqui s={(extraEstudo(t.id)||{}).simples}/>
       {temAula
         ? <AulaAdaptativa tema={t.nome} aula={t.aula} fonte={t.fonte} figs={t.figs} vis={(extraEstudo(t.id)||{}).vis}/>
         : <div><div className="tag" style={{color:"var(--acc)",marginBottom:6}}>Resumo</div>
@@ -10028,6 +10029,20 @@ function PraticaTema({t,store,registrar,isPro,onAssinar}){
 /* =================== AULA ADAPTATIVA =================== */
 /* Conteúdo visual da aba Estudar (blocos por parágrafo e Caceteiro), compactado em
    window.ESTUDAR_EXTRA_GZ e aberto uma vez. */
+/* Abertura simples do assunto (antes da aula técnica): o que é, como pensar e o que a prova quer. */
+function ComecePorAqui({s}){
+  if(!s||!s.frase) return null;
+  const L=(ic,tit,txt)=>txt?<div className="row" style={{gap:10,alignItems:"flex-start",marginTop:10,flexWrap:"nowrap"}}>
+    <span style={{fontSize:20,lineHeight:1.2,flexShrink:0}}>{ic}</span>
+    <div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:13.5,color:"var(--acc-txt)"}}>{tit}</div><div style={{fontSize:15.5,lineHeight:1.6}}>{htmlAula(txt)}</div></div>
+  </div>:null;
+  return <div className="card" style={{marginBottom:14,borderColor:"var(--acc)",background:"var(--panel2)"}}>
+    <div className="tag" style={{color:"var(--acc-txt)"}}>🌱 COMECE POR AQUI · EM LINGUAGEM SIMPLES</div>
+    {L("💡","Em uma frase",s.frase)}
+    {L("🧠","Pense assim",s.pense)}
+    {L("🎯","O que a prova quer de você",s.prova)}
+  </div>;
+}
 let __extraEstudo=null;
 function extraEstudo(id){
   if(__extraEstudo===null){ __extraEstudo={};
