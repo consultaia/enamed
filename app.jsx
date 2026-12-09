@@ -10562,6 +10562,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
   const [cpf,setCpf]=useState("");
   const [msg,setMsg]=useState("");
   const [copiado,setCopiado]=useState(false);
+  const [recusaCartao,setRecusaCartao]=useState(false);
   const pollRef=React.useRef(null);
   useEffect(()=>()=>{if(pollRef.current)clearInterval(pollRef.current);},[]);
 
@@ -10578,7 +10579,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
     const sc=document.createElement("script"); sc.src="https://sdk.mercadopago.com/js/v2"; sc.onload=()=>ok(); sc.onerror=()=>falha(new Error("Não consegui carregar o formulário do Mercado Pago.")); document.head.appendChild(sc); });
   const abrirCartao=async()=>{
     if(!workerOk){setMsg("Falta configurar a WORKER_URL no topo do arquivo.");setEtapa("erro");return;}
-    setMsg(""); setEtapa("cartao"); try{ window.__funil&&window.__funil("assinar_cartao"); }catch(e){}
+    setMsg(""); setRecusaCartao(false); setEtapa("cartao"); try{ window.__funil&&window.__funil("assinar_cartao"); }catch(e){}
     try{
       await carregarSDK();
       const mp=new window.MercadoPago(MP_PUBLIC_KEY,{locale:"pt-BR"});
@@ -10597,7 +10598,9 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
               resolve();
               setEtapa("aguardando");
               pollRef.current=setInterval(async()=>{const ok=await onVerificar();if(ok){clearInterval(pollRef.current);setEtapa("sucesso");}},5000);
-            }catch(e){ reject(); setMsg(e.message); setEtapa("erro"); }
+            }catch(e){ reject(); setMsg(e.message); setRecusaCartao(true);
+              try{ window.__funil&&window.__funil("assinar_cartao_recusado",String(e.message||"").slice(0,140)); }catch(x){}
+              setEtapa("erro"); }
           }),
         },
       });
@@ -10692,7 +10695,21 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
         <button className="btn" onClick={onClose}>Começar</button>
       </div>}
 
-      {etapa==="erro" && <div style={{textAlign:"center",padding:"10px 0"}}>
+      {etapa==="erro" && recusaCartao && <div style={{padding:"4px 0"}}>
+        <div style={{fontWeight:800,fontSize:16,color:"var(--bad)",marginBottom:6}}>Pagamento recusado</div>
+        <div style={{fontSize:14,lineHeight:1.5,marginBottom:10}}>Nenhum valor foi cobrado. Os motivos mais comuns:</div>
+        <div style={{fontSize:13.5,lineHeight:1.55,marginBottom:12}}>
+          <div>• O plano mensal só aceita <b>cartão de crédito</b>. Cartão de débito, pré-pago ou conta digital no débito é recusado.</div>
+          <div style={{marginTop:6}}>• Alguns bancos bloqueiam a <b>primeira cobrança automática</b> por segurança. Libere a compra no app do banco e tente de novo.</div>
+          <div style={{marginTop:6}}>• Confira número, validade, código de segurança e CPF do titular.</div>
+        </div>
+        {msg && <div className="muted" style={{fontSize:11.5,marginBottom:12}}>Resposta do Mercado Pago: {msg}</div>}
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          <button className="btn" onClick={()=>{ setRecusaCartao(false); setMsg(""); setEtapa("plano"); }}>Pagar no Pix: 6 meses por {((window.__PRECO||{}).txt||"R$ 49,90")}</button>
+          <button className="btn ghost" onClick={abrirCartao}>Tentar com outro cartão</button>
+        </div>
+      </div>}
+      {etapa==="erro" && !recusaCartao && <div style={{textAlign:"center",padding:"10px 0"}}>
         <div style={{color:"var(--bad)",fontSize:14,marginBottom:14}}>{msg}</div>
         <button className="btn ghost" onClick={()=>setEtapa("plano")}>Tentar de novo</button>
       </div>}
