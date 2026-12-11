@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://preceptor.api.br/sitemap.xml

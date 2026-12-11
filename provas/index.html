@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<script>/* funil: mede cada etapa (landing -> app -> cadastro -> assinatura). Tabela public.funil, só insert. */(function(){try{var U='https://jtkkqmqlydqenxwnttyi.supabase.co/rest/v1/funil',K='sb_publishable_KhmIwvVbXtecadyEPrBonQ_ZUTQVLRP';var L=window.localStorage,s=null;try{s=L.getItem('pfunil');if(!s){s=Math.random().toString(36).slice(2,12)+Date.now().toString(36);L.setItem('pfunil',s);}}catch(e){s='x';}/* Pixel da Meta: só liga quando META_PIXEL_ID estiver preenchido. Eventos do funil viram eventos da Meta. */var META_PIXEL_ID='';if(META_PIXEL_ID){!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',META_PIXEL_ID);fbq('track','PageView');}var MAPA_META={landing_quiz:'ViewContent',landing_cta:'Lead',primeiro_acesso_iniciar:'StartTrial',cadastro_ok:'CompleteRegistration',assinar_abriu:'InitiateCheckout',assinar_pix:'AddPaymentInfo',assinar_cartao:'AddPaymentInfo',pagamento_ok:'Purchase'};var vistos={};window.__funil=function(ev,extra,ms,uma){try{if(uma){if(vistos[ev])return;vistos[ev]=1;}try{if(window.fbq&&MAPA_META[ev]){var pv=ev==='pagamento_ok'?{value:Number(extra)||0,currency:'BRL'}:{};fbq('track',MAPA_META[ev],pv);}}catch(_e){}var b={evento:String(ev).slice(0,40),sessao:s,pagina:(location.pathname.split('/').pop()||'index').slice(0,40),ref:(document.referrer+'|'+location.search).slice(0,200),ua:navigator.userAgent.slice(0,300),ms:ms==null?null:Math.round(ms),extra:extra==null?null:String(extra).slice(0,300)};fetch(U,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',apikey:K,Authorization:'Bearer '+K,Prefer:'return=minimal'},body:JSON.stringify(b)}).catch(function(){});}catch(e){}};window.__funilT0=Date.now();}catch(e){window.__funil=function(){};}})();</script>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Provas de residência médica comentadas — gabarito e comentários</title>
+<meta name="description" content="Gabarito comentado das provas de residência médica 2027: SES-GO, UERJ e outras, com explicação de cada alternativa." />
+<link rel="canonical" href="https://preceptor.api.br/provas/" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="Provas de residência médica comentadas — gabarito e comentários" />
+<meta property="og:description" content="Gabarito comentado das provas de residência médica 2027: SES-GO, UERJ e outras, com explicação de cada alternativa." />
+<meta property="og:url" content="https://preceptor.api.br/provas/" />
+<meta name="theme-color" content="#0d1618" />
+<link rel="icon" href="/icon-192.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+<style>
+:root{--bg:#0d1618;--pan:#12211f;--pan2:#16302b;--line:#1f3d37;--ink:#e8f2ee;--mut:#86aba1;--acc:#3ddc97;--acc-d:#2bbd7f;--gold:#e6b450;--bad:#ff7a7a}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc)}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+header.top{border-bottom:1px solid var(--line);padding:14px 0}
+.brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:700}
+.mark{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--acc);color:#06231a;font-family:Fraunces,Georgia,serif}
+h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:clamp(26px,6vw,38px);line-height:1.15;margin:28px 0 10px}
+h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:24px;margin:36px 0 12px}
+.mut{color:var(--mut)}
+.aviso{background:var(--pan);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px;padding:12px 14px;font-size:14.5px}
+.cta{background:var(--pan2);border:1px solid var(--line);border-radius:14px;padding:18px;margin:24px 0}
+.cta b{display:block;font-size:18px;margin-bottom:4px}
+.btn{display:inline-block;background:var(--acc);color:#06231a;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px;margin-top:10px}
+.btn:hover{background:var(--acc-d)}
+.gab{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px}
+.gab span{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 0;text-align:center}
+.gab span.x{color:var(--mut)}.gab span.d{border-color:var(--gold)}
+.q{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:16px;margin:16px 0}
+.q h3{margin:0 0 6px;font-size:15px;color:var(--mut);font-weight:600}
+.q ol{list-style:none;padding:0;margin:10px 0}
+.q li{padding:6px 10px;border-radius:8px;margin:4px 0;background:var(--bg)}
+.q li.ok{outline:1px solid var(--acc)}
+.com{border-top:1px solid var(--line);margin-top:12px;padding-top:6px;font-size:15px}
+.com ul{padding-left:18px}
+.lista .q p{margin:6px 0}
+footer{border-top:1px solid var(--line);margin-top:40px;padding:20px 0 90px;font-size:13px;color:var(--mut)}
+.sticky{position:fixed;left:0;right:0;bottom:0;background:rgba(13,22,24,.96);border-top:1px solid var(--line);padding:10px 16px;text-align:center}
+.sticky .btn{margin:0}
+</style>
+
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/landing.html"><span class="mark">P</span><span>Preceptor</span></a></div></header>
+<main class="wrap">
+
+<h1>Provas de residência comentadas</h1>
+<p class="mut">Gabarito e questões comentadas das provas de residência médica mais recentes, com o porquê de cada alternativa.</p>
+<article class="q"><h3>Residência Médica</h3><p><a href="/provas/ses-go-2027/"><b>Gabarito comentado SES-GO 2027 — Residência Médica (Acesso Direto)</b></a></p><p class="mut">Gabarito e questões comentadas da prova de Residência Médica SES-GO 2027 (Acesso Direto R1, Tipo A, 06/12/2026). Inclui a questão 16, em que o gabarito preliminar diverge do cálculo.</p></article><article class="q"><h3>Residência Médica</h3><p><a href="/provas/uerj-2027/"><b>Gabarito comentado UERJ 2027 — Residência Médica (Acesso Direto)</b></a></p><p class="mut">Gabarito pós-recurso e questões comentadas da prova de Residência Médica UERJ 2027, Acesso Direto. Questões 10 e 18 anuladas.</p></article>
+<div class="cta"><b>Todas as provas, inteiras e comentadas, no app</b>
+<span class="mut">17 mil+ questões comentadas de provas reais, plano de estudo e simulados. Teste grátis por 24 h, sem cartão; o tempo só começa a contar na primeira questão respondida.</span><br />
+<a class="btn" href="/?app&cadastro&utm_source=gabarito&utm_campaign=indice">Testar grátis por 24 h →</a></div>
+
+</main>
+<footer><div class="wrap">
+<p><a href="/provas/">Todas as provas comentadas</a> · <a href="/landing.html">Conheça o Preceptor</a></p>
+<p>Questões reproduzidas das provas públicas para fins educacionais; comentários e gabarito comentado são do Preceptor e não são oficiais. Ferramenta educacional independente, sem vínculo, afiliação ou endosso de qualquer banca examinadora ou instituição. Não substitui orientação médica.</p>
+</div></footer>
+<script>(function(){try{window.__funil&&window.__funil('prova_view',location.pathname);document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a.btn');if(a&&window.__funil)window.__funil('prova_cta',location.pathname);});}catch(e){}})();</script>
+</body>
+</html>
