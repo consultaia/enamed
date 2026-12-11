@@ -45,6 +45,11 @@ PROVAS = [
 esc = lambda s: html.escape(str(s), quote=True)
 
 
+def letra(c):
+    """Letra do gabarito; correta < 0 indica questão anulada."""
+    return LET[c] if isinstance(c, int) and 0 <= c < len(LET) else "anulada"
+
+
 def num(q):
     return int(re.search(r"_q(\d+)$", q["id"]).group(1))
 
@@ -173,38 +178,50 @@ def cta(slug, texto):
 
 
 def bloco_questao(q, p, completo):
-    n = num(q)
-    alts = q["alternativas"]
+    n = q["n"]
+    alts = q.get("alternativas") or []
     lis = "".join(
         f'<li class="{"ok" if (completo and i == q["correta"]) else ""}"><b>{LET[i]})</b> {esc(a)}</li>'
         for i, a in enumerate(alts))
     cab = f'<h3>Questão {n} · {esc(AREA.get(q["area"], q["area"]))} · {esc(q["tema"])}</h3>'
-    enun = "".join(f"<p>{esc(l)}</p>" for l in q["enunciado"].split("\n") if l.strip())
     if completo:
+        enun = "".join(f"<p>{esc(l)}</p>" for l in q["enunciado"].split("\n") if l.strip())
         div = p["diverge"].get(n)
         extra = f'<p class="aviso">{esc(div)}</p>' if div else ""
         return (f'<article class="q" id="q{n}">{cab}{enun}<ol>{lis}</ol>'
-                f'<p><b>Gabarito: {LET[q["correta"]]}</b></p>{extra}'
+                f'<p><b>Gabarito: {letra(q["correta"])}</b></p>{extra}'
                 f'<div class="com">{md(q["comentario"])}</div></article>')
-    resumo = q["enunciado"].replace("\n", " ")
-    resumo = (resumo[:220].rsplit(" ", 1)[0] + "…") if len(resumo) > 220 else resumo
+    resumo = q["resumo"]
     return (f'<article class="q" id="q{n}">{cab}<p>{esc(resumo)}</p>'
-            f'<p><b>Gabarito: {LET[q["correta"]]}</b> · <span class="mut">comentário completo no app</span></p></article>')
+            f'<p><b>Gabarito: {letra(q["correta"])}</b> · <span class="mut">comentário completo no app</span></p></article>')
 
 
-def gerar_prova(p, dados):
-    qs = sorted(json.load(open(os.path.join(dados, p["arq"]), encoding="utf-8")), key=num)
-    por_num = {num(q): q for q in qs}
-    abertas = amostra(qs, p["destaque"])
+def de_rows(rows, destaque):
+    """Converte linhas da tabela questoes no formato único (abre a amostra)."""
+    rows = sorted(rows, key=num)
+    ab = set(amostra(rows, destaque))
+    out = []
+    for q in rows:
+        t = q["enunciado"].replace("\n", " ")
+        out.append({"n": num(q), "area": q["area"], "tema": q["tema"], "correta": q["correta"],
+                    "aberta": num(q) in ab, "enunciado": q["enunciado"], "alternativas": q["alternativas"],
+                    "comentario": q["comentario"],
+                    "resumo": (t[:220].rsplit(" ", 1)[0] + "…") if len(t) > 220 else t})
+    return out
+
+
+def gerar_prova(p, qs):
+    por_num = {q["n"]: q for q in qs}
+    abertas = [q["n"] for q in qs if q.get("aberta")]
     url = f"{SITE}/provas/{p['slug']}/"
 
     gab = []
-    for n in range(1, 101):
+    for n in range(1, max(por_num) + 1):
         if n in p["anuladas"]:
             gab.append(f'<span class="x" title="anulada">{n:02d} ✕</span>')
         elif n in por_num:
             cls = ' class="d"' if n in p["diverge"] else ""
-            gab.append(f'<span{cls}><a href="#q{n}" style="color:inherit;text-decoration:none">{n:02d} {LET[por_num[n]["correta"]]}</a></span>')
+            gab.append(f'<span{cls}><a href="#q{n}" style="color:inherit;text-decoration:none">{n:02d} {letra(por_num[n]["correta"])}</a></span>')
     areas = {}
     for q in qs:
         areas[q["area"]] = areas.get(q["area"], 0) + 1
@@ -223,7 +240,7 @@ def gerar_prova(p, dados):
 {''.join(bloco_questao(por_num[n], p, True) for n in abertas)}
 {cta(p['slug'], 'Quer o comentário das outras ' + str(len(qs) - len(abertas)) + ' questões?')}
 <h2>Todas as questões</h2>
-<div class="lista">{''.join(bloco_questao(q, p, False) for q in qs if num(q) not in abertas)}</div>
+<div class="lista">{''.join(bloco_questao(q, p, False) for q in qs if q["n"] not in abertas)}</div>
 {cta(p['slug'], 'Continue no Preceptor')}
 """
     ld = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
@@ -237,24 +254,88 @@ def gerar_prova(p, dados):
     return len(qs), abertas
 
 
-def gerar_indice():
-    itens = "".join(
-        f'<article class="q"><h3>Residência Médica</h3><p><a href="/provas/{p["slug"]}/"><b>{esc(p["titulo"])}</b></a></p><p class="mut">{esc(p["desc"])}</p></article>'
-        for p in PROVAS)
+# ---- provas do banco (recorte público da Edge Function prova_publica) ----
+BANCAS = {"UNIFESP":"UNIFESP","UNICAMP":"UNICAMP","EINSTEIN":"Hospital Israelita Albert Einstein","SIRIO":"Hospital Sírio-Libanês","SANTACASA_SP":"Santa Casa de São Paulo","PSU_MG":"PSU-MG","AMRIGS":"AMRIGS (RS)","AMP_PR":"AMP (PR)","UERJ":"UERJ","FAMERP":"FAMERP","FMABC":"FMABC (Faculdade de Medicina do ABC)","HCPA":"HCPA (Hospital de Clínicas de Porto Alegre)","IAMSPE":"IAMSPE","PUC_SP":"PUC-SP","PUC_PR":"PUC-PR","UFRJ":"UFRJ","UNESP":"UNESP","SCM_BH":"Santa Casa de Belo Horizonte","SCM_RP":"Santa Casa de Ribeirão Preto","UFCSPA":"UFCSPA","DANTE":"Instituto Dante Pazzanese","FAMEMA":"FAMEMA","FELUMA":"FELUMA (Ciências Médicas MG)","SES_DF":"SES-DF","UEPA":"UEPA","UFPA":"UFPA","UFPR":"UFPR","UNITAU":"UNITAU","HPP":"Hospital Pequeno Príncipe","ISCML":"Santa Casa de Limeira","BOS":"Banco de Olhos de Sorocaba","PSU_GO":"PSU-GO","SES_PE":"SES-PE","SES_GO":"SES-GO","UNESC":"UNESC","IAUPE":"IAUPE","ICC":"ICC (CE)","UFSC":"UFSC","UFRN":"UFRN","HUSE":"HUSE (SE)","IDOR":"IDOR","CERMAM":"CERMAM (AM)","USP":"USP","USP_RP":"USP Ribeirão Preto","SMS_SP":"Prefeitura de São Paulo (SMS-SP)","HU_VASSOURAS":"Hospital Universitário de Vassouras","UNIRG":"UNIRG (Gurupi-TO)","IPSEMG":"IPSEMG (MG)","FEAS":"FEAS (Curitiba)","SES_TO":"SES-TO (Tocantins)","UNIP":"UNIP","UNIFIP":"UNIFIP (Patos-PB)","PSU_CE":"PSU-CE (Ceará)","AMB":"AMB (título de área de atuação)","UFGD":"UFGD (Dourados-MS)","SMS_VITORIA":"Prefeitura de Vitória-ES","HR_PRUDENTE":"Hospital Regional de Presidente Prudente","SMS_RJ":"RioSaúde (Prefeitura do Rio)","SBI":"SBI (título de Infectologia)","ABRAMEDE":"ABRAMEDE (título de Medicina de Emergência)","SBMFC":"SBMFC (título de Medicina de Família)","PM_SP":"Polícia Militar de SP","CAMARA_DEPUTADOS":"Câmara dos Deputados"}
+NOMES = {"USP_2021":"USP 2021 · Acesso Direto","USP_2022":"USP 2022 · Acesso Direto","USP_2023":"USP 2023 · Acesso Direto","USP_2024":"USP 2024 · Acesso Direto","USP_2025":"USP 2025 · Acesso Direto","USP_2026":"USP 2026 · Acesso Direto","ENARE_2021":"ENARE 2021 · Acesso Direto","ENARE_2022":"ENARE 2022 · Acesso Direto","ENARE_2023":"ENARE 2023 · Acesso Direto","ENARE_2024_2025":"ENARE 2024/2025 · Acesso Direto","ENARE_2026":"ENARE 2026 · R+ Clínica Médica","ENARE_2027":"ENARE 2027 · R+ Clínica Médica","RESID_UNIP_2025_1":"UNIP 2025.1 · Acesso Direto","RESID_UNIP_2025_2":"UNIP 2025.2 · Acesso Direto","REVALIDA_2020":"Revalida 2020","REVALIDA_2024_1":"Revalida 2024/1","REVALIDA_2025_1":"Revalida 2025/1","REVALIDA_2026_1":"Revalida 2026/1","ENAMED_2026":"ENAMED 2026 (INEP)","TECM_SBCM_2026":"Título de Clínica Médica (SBCM) 2026"}
+UF = {"BA":"Bahia","SP":"São Paulo"}
+
+
+def nome_ed(ed):
+    if ed in NOMES:
+        return NOMES[ed]
+    m = re.match(r"^RESID_(.+?)_(\d{4})(_RMAIS)?$", ed)
+    if m:
+        return f"{BANCAS.get(m.group(1), m.group(1).replace('_', ' '))} {m.group(2)} · {'R+' if m.group(3) else 'Acesso Direto'}"
+    m = re.match(r"^SUS_([A-Z]{2})_(\d{4})$", ed)
+    if m:
+        return f"SUS {UF.get(m.group(1), m.group(1))} {m.group(2)} · Acesso Direto"
+    return ed.replace("_", " ")
+
+
+def grupo_ed(ed):
+    if ed.startswith("ENARE"): return "ENARE"
+    if ed.startswith("REVALIDA"): return "Revalida"
+    if ed.startswith("ENAMED"): return "ENAMED"
+    if ed.startswith("SUS_"): return "SUS (provas estaduais)"
+    if ed.startswith("USP_"): return "USP"
+    if ed.startswith("TECM"): return "Título de especialista"
+    return "Residência (instituições)"
+
+
+def config_ed(ed):
+    nome = nome_ed(ed)
+    curto = nome.split(" · ")[0]
+    slug = re.sub(r"^resid-", "", ed.lower().replace("_", "-")).replace("-rmais", "-r-mais")
+    return {"slug": slug, "ed": ed, "nome": curto, "grupo": grupo_ed(ed),
+            "titulo": f"Gabarito comentado {nome.replace(' · ', ' — ')}",
+            "desc": f"Gabarito e questões comentadas da prova {nome}, com a explicação de cada alternativa. Comentários do Preceptor.",
+            "sobre": f"Prova {nome}.",
+            "aviso": "Gabarito adotado pelo Preceptor nos comentários (não oficial). Em caso de dúvida, vale sempre o gabarito oficial da banca.",
+            "destaque": [], "anuladas": [], "diverge": {}}
+
+
+def carregar_publico(pasta):
+    """Lê <ED>.json da prova_publica. Pula provas com numeração repetida (várias especialidades)."""
+    out = []
+    for f in sorted(os.listdir(pasta)):
+        if not f.endswith(".json"):
+            continue
+        d = json.load(open(os.path.join(pasta, f), encoding="utf-8"))
+        qs = d["questoes"]
+        ns = [q["n"] for q in qs]
+        if len(ns) != len(set(ns)) or len(qs) < 40:
+            print("pulada", d["ed"], "(numeração repetida ou poucas questões)")
+            continue
+        out.append((config_ed(d["ed"]), qs))
+    return out
+
+
+def gerar_indice(todas):
+    grupos = {}
+    for p in todas:
+        grupos.setdefault(p.get("grupo", "Residência (instituições)"), []).append(p)
+    ordem = ["Residência (instituições)", "USP", "ENARE", "SUS (provas estaduais)", "Revalida", "ENAMED", "Título de especialista"]
+    blocos = []
+    for g in ordem:
+        if g not in grupos:
+            continue
+        itens = "".join(f'<li><a href="/provas/{p["slug"]}/">{esc(p["titulo"].replace("Gabarito comentado ", ""))}</a></li>'
+                        for p in sorted(grupos[g], key=lambda p: p["titulo"]))
+        blocos.append(f"<h2>{esc(g)}</h2><ul>{itens}</ul>")
     corpo = f"""
 <h1>Provas de residência comentadas</h1>
-<p class="mut">Gabarito e questões comentadas das provas de residência médica mais recentes, com o porquê de cada alternativa.</p>
-{itens}
+<p class="mut">{len(todas)} provas com gabarito e questões comentadas: residência médica, USP, ENARE, SUS, Revalida e ENAMED, com o porquê de cada alternativa.</p>
 {cta('indice', 'Todas as provas, inteiras e comentadas, no app')}
+{''.join(blocos)}
 """
     t = "Provas de residência médica comentadas — gabarito e comentários"
-    d = "Gabarito comentado das provas de residência médica 2027: SES-GO, UERJ e outras, com explicação de cada alternativa."
+    d = f"Gabarito comentado de {len(todas)} provas de residência médica, ENARE, USP, SUS e Revalida, com explicação de cada alternativa."
     with open(os.path.join(RAIZ, "provas", "index.html"), "w", encoding="utf-8") as f:
         f.write(pagina(t, d, f"{SITE}/provas/", corpo))
 
 
-def gerar_sitemap():
-    urls = [f"{SITE}/", f"{SITE}/landing.html", f"{SITE}/provas/"] + [f"{SITE}/provas/{p['slug']}/" for p in PROVAS]
+def gerar_sitemap(todas):
+    urls = [f"{SITE}/", f"{SITE}/landing.html", f"{SITE}/provas/"] + [f"{SITE}/provas/{p['slug']}/" for p in todas]
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     xml += "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n"
     open(os.path.join(RAIZ, "sitemap.xml"), "w").write(xml)
@@ -262,10 +343,18 @@ def gerar_sitemap():
 
 
 if __name__ == "__main__":
-    dados = sys.argv[1]
+    # uso: gerar_provas.py <pasta_rows_2027> [<pasta_publico>]
     FUNIL = funil_script()
+    todas = []
     for p in PROVAS:
-        n, ab = gerar_prova(p, dados)
-        print(p["slug"], n, "questões; abertas:", ab)
-    gerar_indice()
-    gerar_sitemap()
+        qs = de_rows(json.load(open(os.path.join(sys.argv[1], p["arq"]), encoding="utf-8")), p["destaque"])
+        gerar_prova(p, qs); todas.append({**p, "grupo": "Residência (instituições)"})
+    feitas = {p["slug"] for p in PROVAS}
+    if len(sys.argv) > 2:
+        for p, qs in carregar_publico(sys.argv[2]):
+            if p["slug"] in feitas:
+                continue
+            gerar_prova(p, qs); todas.append(p)
+    gerar_indice(todas)
+    gerar_sitemap(todas)
+    print(len(todas), "páginas")
