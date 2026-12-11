@@ -4775,7 +4775,7 @@ function TourInicial({isPro,trialAtivo,onFim}){
       ? {alvo:"tour-pill",titulo:"Você é PRO ⭐",txt:"IA liberada: tira-dúvida em cada aula, 'explica de outro jeito', OSCE com paciente e examinador simulados, gerar questão inédita e resolver por foto. Bons estudos!"}
       : (trialAtivo
         ? {alvo:"tour-pill",titulo:"Teste grátis ativo",txt:"Você tem 24 horas de acesso completo ao conteúdo, contadas a partir da sua primeira questão respondida. A IA (tira-dúvida, OSCE, gerar questão, resolver por foto) é exclusiva do PRO"+(ehLoja()?".":" — "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses, Pix, sem renovação automática.")}
-        : {alvo:"tour-pill",titulo:"Demonstração",txt:"Você vê uma amostra do método. O PRO libera mais de 4.200 questões, provas oficiais, simulados, OSCE e toda a IA"+(ehLoja()?".":" — "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses.")})
+        : {alvo:"tour-pill",titulo:"Demonstração",txt:"Você vê uma amostra do método. O PRO libera mais de 17 mil questões, provas oficiais, simulados, OSCE e toda a IA"+(ehLoja()?".":" — "+((window.__PRECO||{}).txt||"R$ 49,90")+" por 6 meses.")})
   ].filter(Boolean);
   const p=passos[passo];
   const [podeInstalar,setPodeInstalar]=useState(()=>!!window.__PWA_PROMPT);
@@ -10651,7 +10651,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
         <div className="card" style={{background:"var(--flip)",color:"var(--flipink)",border:"1px solid var(--gold)",marginBottom:12,position:"relative"}}>
           <b style={{fontSize:16}}>Acesso completo — 6 meses</b>
           <div style={{fontSize:28,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{((window.__PRECO||{}).txt||"R$ 49,90")}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
-          <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por 6 meses: {CURRICULO.length} assuntos, 11 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
+          <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por 6 meses: {CURRICULO.length} assuntos, 17 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
           <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"Menos de R$ "+Math.ceil((((window.__PRECO||{}).valor)||49.9)/(((window.__PRECO||{}).meses)||6))+" por mês para organizar sua reta final."}</div>
           <div style={{marginBottom:10}}>
             <label style={{fontSize:12,color:"var(--muted)",display:"block",marginBottom:4}}>CPF (obrigatório para o Pix)</label>
