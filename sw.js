@@ -5,7 +5,7 @@
    ao usuário, sem precisar limpar cache. O cache serve só de
    reserva para quando estiver offline.
    ================================================================ */
-const VERSION = 'enamed-v' + '2026-12-11-01';  // troque a data a cada deploy grande
+const VERSION = 'enamed-v' + '2026-12-11-02';  // troque a data a cada deploy grande
 const CACHE = VERSION;
 // Arquivos que valem manter em cache como reserva offline.
 const ASSETS = [
@@ -86,4 +86,24 @@ self.addEventListener('fetch', (e) => {
 // Permite que a página mande o SW ativar na hora (usado no aviso de update).
 self.addEventListener('message', (e) => {
   if (e.data === 'skipWaiting') self.skipWaiting();
+});
+// PUSH: avisos do Preceptor (teste acabando, pagamento não concluído...).
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { corpo: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Preceptor', {
+    body: d.corpo || '',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: d.tag || 'preceptor',
+    data: { url: d.url || './?app' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const alvo = new URL((e.notification.data && e.notification.data.url) || './?app', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((abas) => {
+    for (const a of abas) { if (a.url.startsWith(self.location.origin) && 'focus' in a) { a.navigate(alvo).catch(() => {}); return a.focus(); } }
+    return self.clients.openWindow(alvo);
+  }));
 });

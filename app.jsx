@@ -3385,6 +3385,7 @@ function Shell({session}){
   const enviarPesquisa=async(r)=>{ pesqRespondida(r.gatilho); try{ await sb.from("pesquisas").insert({user_id:uid,gatilho:r.gatilho,intencao:r.intencao,motivos:r.motivos||[],texto:r.texto||"",plano:(assinatura&&assinatura.plano)||"free",trial_ativo:!!trialAtivo,horas_trial_restantes:trialAtivo?trialRestante:0,versao:window.APP_VERSION||""}); }catch(e){} };
   // gatilho TRIAL: últimas 3 h ou até 7 dias após expirar
   useEffect(()=>{ if(loading||isPro||pesquisa||!trialFim) return; const ms=trialFim-new Date(); if((ms>0&&ms<=3*3600*1000)||(ms<=0&&ms>-7*24*3600*1000)){ if(pesqOk("trial")) setPesquisa("trial"); } },[loading,isPro,trialFim]);
+  useEffect(()=>{ if(showAssinar && !isPro && uid){ try{ sb.from("checkout_aberto").insert({user_id:uid}).then(()=>{},()=>{}); }catch(e){} } },[showAssinar]);
   // gatilho PAYWALL: 2ª vez que fecha a assinatura sem pagar
   const showAssinarRef=useRef(false);
   useEffect(()=>{ if(showAssinarRef.current && !showAssinar && !isPro){ try{ const n=(parseInt(localStorage.getItem("preceptor_paywall_fechou")||"0")+1); localStorage.setItem("preceptor_paywall_fechou",String(n)); if(n>=2 && !pesquisa && pesqOk("paywall")) setPesquisa("paywall"); }catch(e){} } showAssinarRef.current=showAssinar; },[showAssinar,isPro]);
@@ -3669,6 +3670,7 @@ function Shell({session}){
         <div style={{fontSize:14,lineHeight:1.55,marginTop:6}}>{log.length>0?<span>Você já respondeu <b>{log.length}</b> {log.length===1?"questão":"questões"}. </span>:null}Assine agora para não perder o ritmo: seu progresso, caderno de erros e revisões continuam exatamente de onde estão.</div>
         <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap",alignItems:"center"}}><button className="btn sm" onClick={()=>{ try{ window.__funil&&window.__funil("trial_acabando_cta","h"+trialRestante); }catch(e){} setShowAssinar(true); }}>Continuar com acesso · {precoTxt} / 6 meses</button><span style={{fontSize:12}}><b style={{color:"var(--gold)"}}>Assinando durante o teste: 7 meses pelo preço de 6.</b> <span className="muted">Pix ou cartão, liberação na hora.</span></span></div>
     </div>}
+    {tab==="inicio" && trialAtivo && !trialNaoIniciado && <CartaoAvisos uid={uid}/>}
     {tab==="inicio" && diasGuardados>0 && <div className="card" style={{marginTop:16,borderColor:"var(--gold)",fontSize:14,lineHeight:1.5}}><b style={{color:"var(--gold)"}}>🏫 Seus {diasGuardados} dias pagos estão guardados.</b> Eles voltam automaticamente depois do acesso da faculdade: você não perde nada.</div>}
     {avisoTurma && <div className="card" style={{marginTop:16,borderColor:"var(--acc)",fontSize:14}}>{avisoTurma} <span className="link" style={{fontSize:13,marginLeft:6}} onClick={()=>setAvisoTurma("")}>ok</span></div>}
     {tab==="inicio" && turmasCoord.length>0 && <div className="card" style={{marginTop:16,borderColor:"var(--acc)"}}>
@@ -4809,6 +4811,38 @@ function TourInicial({isPro,trialAtivo,onFim}){
 }
 
 /* =================== PESQUISA DE ADESÃO (intenção de assinar + motivos) =================== */
+/* Avisos por notificação (web push, sem custo): lembrete antes do teste acabar e
+   de pagamento não concluído. Só aparece onde o navegador suporta (no iPhone, só
+   com o app instalado na tela inicial). Envio: Edge Function "avisos" + pg_cron. */
+const AVISOS_URL=SUPABASE_URL+"/functions/v1/avisos";
+function pushSuportado(){ try{ return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }catch(e){ return false; } }
+function b64uParaBytes(s){ const p=s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4); const b=atob(p); const o=new Uint8Array(b.length); for(let i=0;i<b.length;i++) o[i]=b.charCodeAt(i); return o; }
+async function inscreverAvisos(uid){
+  const perm=await Notification.requestPermission(); if(perm!=="granted") return "negado";
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub){ const r=await fetch(AVISOS_URL); const {publica}=await r.json(); if(!publica) throw new Error("sem chave"); sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uParaBytes(publica)}); }
+  const j=sub.toJSON();
+  const r=await sb.from("push_inscricoes").upsert({endpoint:j.endpoint,user_id:uid,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:"endpoint",ignoreDuplicates:true});
+  if(r.error) throw r.error; return "ok";
+}
+function CartaoAvisos({uid}){
+  const [estado,setEstado]=useState(()=>{ try{ if(!pushSuportado()||Notification.permission==="denied"||localStorage.getItem("preceptor_avisos")) return "oculto"; }catch(e){ return "oculto"; } return "pergunta"; });
+  if(estado==="oculto") return null;
+  const marcar=v=>{ try{ localStorage.setItem("preceptor_avisos",v); }catch(e){} };
+  const ativar=async()=>{ setEstado("ativando"); try{ const r=await inscreverAvisos(uid); if(r==="ok"){ marcar("ok"); setEstado("ok"); try{ window.__funil&&window.__funil("avisos_ativou"); }catch(e){} } else { marcar("negado"); setEstado("oculto"); try{ window.__funil&&window.__funil("avisos_negou"); }catch(e){} } }catch(e){ setEstado("erro"); try{ window.__funil&&window.__funil("avisos_erro",String(e&&e.message||e).slice(0,120)); }catch(_){} } };
+  const depois=()=>{ marcar("depois"); setEstado("oculto"); try{ window.__funil&&window.__funil("avisos_depois"); }catch(e){} };
+  return <div className="card" style={{marginTop:16,fontSize:14,lineHeight:1.55}}>
+    {estado==="ok" ? <div>✅ <b>Lembrete ativado.</b> Você recebe uma notificação algumas horas antes do fim do teste.</div> : <>
+      <b>🔔 Quer um lembrete antes do teste acabar?</b>
+      <div className="muted" style={{marginTop:4}}>Mando uma notificação algumas horas antes do fim das 24 h, para você decidir com calma. Só avisos importantes.</div>
+      {estado==="erro" && <div style={{color:"var(--bad)",marginTop:6,fontSize:13}}>Não consegui ativar agora. Tente de novo mais tarde.</div>}
+      <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap"}}>
+        <button className="btn sm" disabled={estado==="ativando"} onClick={ativar}>{estado==="ativando"?"Ativando…":"Ativar lembrete"}</button>
+        <button className="btn ghost sm" onClick={depois}>Agora não</button>
+      </div></>}
+  </div>;
+}
 function PesquisaAdesao({gatilho,onEnviar,onAssinar,onDepois,onFechar}){
   const [etapa,setEtapa]=useState(0);      // 0 intenção · 1 motivos · 2 obrigado
   const [intencao,setIntencao]=useState(null);
