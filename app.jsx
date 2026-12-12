@@ -2671,7 +2671,7 @@ function Auth(){
       try{ window.__funil&&window.__funil(modo+"_erro",m+" | "+em); }catch(_){}
       /* mensagens em português, com a saída certa para cada erro */
       if(/already registered|already been registered|user_already_exists/i.test(m)){ setModo("entrar"); setSenha(""); setMsg("Você já tem conta com esse e-mail. Digite sua senha para entrar."); setAcaoErro("recuperar"); }
-      else if(/invalid login credentials|invalid_credentials/i.test(m)){ setMsg("E-mail ou senha incorretos. Confira a senha: maiúsculas e minúsculas fazem diferença."); setAcaoErro("recuperar"); }
+      else if(/invalid login credentials|invalid_credentials/i.test(m)){ setMsg("E-mail ou senha incorretos. Confira a senha: maiúsculas e minúsculas fazem diferença."); setAcaoErro("recuperar_ou_criar"); }
       else if(/at least 6|password should be/i.test(m)){ setMsg("A senha precisa ter pelo menos 6 caracteres."); }
       else if(/invalid format|valid email|email address.*invalid/i.test(m)){ setMsg("Esse e-mail parece incompleto. Confira e tente de novo."); }
       else if(/rate limit|too many|security purposes/i.test(m)){ setMsg("Muitas tentativas seguidas. Aguarde 1 minuto e tente de novo."); }
@@ -2692,7 +2692,9 @@ function Auth(){
         <span className="link" style={{position:"absolute",right:12,top:"50%",transform:"translateY(-50%)",fontSize:12.5}} onClick={()=>setVerSenha(v=>!v)}>{verSenha?"ocultar":"mostrar"}</span></div>
         {modo==="criar" && <div className="muted" style={{fontSize:12,marginTop:4}}>Mínimo de 6 caracteres.</div>}</>}
       {modo==="entrar" && <div style={{marginTop:8,textAlign:"right"}}><span className="link" style={{fontSize:13}} onClick={()=>{setModo("recuperar");setMsg("");setMsgOk(false);}}>Esqueci minha senha</span></div>}
-      {msg && <div className="muted" style={{fontSize:13,marginTop:12,color:msgOk?"var(--acc)":"var(--acc2)"}}>{msg}{acaoErro==="recuperar" && <> <span className="link" style={{fontSize:13}} onClick={()=>{setModo("recuperar");setMsg("");setAcaoErro("");}}>Criar nova senha</span></>}</div>}
+      {msg && <div className="muted" style={{fontSize:13,marginTop:12,color:msgOk?"var(--acc)":"var(--acc2)"}}>{msg}{(acaoErro==="recuperar"||acaoErro==="recuperar_ou_criar") && <> <span className="link" style={{fontSize:13}} onClick={()=>{setModo("recuperar");setMsg("");setAcaoErro("");}}>Criar nova senha</span></>}
+        {acaoErro==="recuperar_ou_criar" && <div style={{marginTop:10,padding:"10px 12px",borderRadius:10,background:"var(--panel2)",color:"var(--ink)"}}>Primeira vez aqui? Esse e-mail pode ainda não ter conta.{" "}
+          <span className="link" style={{fontSize:13,fontWeight:700}} onClick={()=>{ try{ window.__funil&&window.__funil("login_para_cadastro"); }catch(e){} setModo("criar");setMsg("");setAcaoErro("");setSenha(""); }}>Criar conta grátis com este e-mail →</span></div>}</div>}
       <div style={{marginTop:16}}><button className="btn" style={{width:"100%"}} disabled={busy||(modo==="recuperar"&&!email)} onClick={submit}>{busy?"...":(modo==="criar"?"Criar conta":(modo==="recuperar"?"Enviar link de recuperação":"Entrar"))}</button></div>
     </div>
     <div style={{marginTop:14,fontSize:14}} className="muted">
