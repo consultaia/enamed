@@ -2230,6 +2230,11 @@ function obGravar(uid,arr){
 function ehLoja(){ try{ if(window.__LOJA!==undefined) return window.__LOJA;
   const q=new URLSearchParams(location.search); if(q.get("origem")==="play"||String(document.referrer||"").indexOf("android-app://")===0) sessionStorage.setItem("preceptor_loja","play");
   window.__LOJA=sessionStorage.getItem("preceptor_loja")==="play"; return window.__LOJA; }catch(e){ return false; } }
+/* Link direto para uma prova (páginas /provas/ e posts): ?prova=RESID_UNIFESP_2026.
+   Guarda o pedido (sobrevive ao cadastro) e o App abre a prova depois do login. */
+function flagDaEdicao(ed){ const m=/^(RESID|USP|ENARE|SUS|REVALIDA|ENAMED)_/.exec(String(ed||"")); return m?m[1]:null; }
+try{ const p=new URLSearchParams(location.search).get("prova"); if(p&&/^[A-Z0-9_]{3,60}$/.test(p)&&flagDaEdicao(p)) localStorage.setItem("preceptor_abrir_prova",JSON.stringify({ed:p,t:Date.now()})); }catch(e){}
+try{ const c=new URLSearchParams(location.search).get("ind"); if(c&&/^[a-z0-9]{5,12}$/i.test(c)) localStorage.setItem("preceptor_ind",JSON.stringify({c:c.toLowerCase(),t:Date.now()})); }catch(e){}
 const QUESTOES_VER="2026.11.26";
 function idbAbrir(){ return new Promise((ok,erro)=>{ try{ const r=indexedDB.open("preceptor",1);
   r.onupgradeneeded=()=>{ try{ r.result.createObjectStore("kv"); }catch(e){} }; r.onsuccess=()=>ok(r.result); r.onerror=()=>erro(r.error); }catch(e){ erro(e); } }); }
@@ -3386,6 +3391,9 @@ function Shell({session}){
   // gatilho TRIAL: últimas 3 h ou até 7 dias após expirar
   useEffect(()=>{ if(loading||isPro||pesquisa||!trialFim) return; const ms=trialFim-new Date(); if((ms>0&&ms<=3*3600*1000)||(ms<=0&&ms>-7*24*3600*1000)){ if(pesqOk("trial")) setPesquisa("trial"); } },[loading,isPro,trialFim]);
   useEffect(()=>{ if(showAssinar && !isPro && uid){ try{ sb.from("checkout_aberto").insert({user_id:uid}).then(()=>{},()=>{}); }catch(e){} } },[showAssinar]);
+  useEffect(()=>{ if(loading) return; try{ const v=JSON.parse(localStorage.getItem("preceptor_abrir_prova")||"null"); if(!v) return; localStorage.removeItem("preceptor_abrir_prova"); if(!v.t||Date.now()-v.t>86400000) return; const f=flagDaEdicao(v.ed); if(!f) return; PLS.set("preceptor_prova_aberta_"+f,v.ed); window.__PROVAS_FLAG=f; setTour(false); setTab("provas"); window.__funil&&window.__funil("deeplink_prova",v.ed); }catch(e){} },[loading]);
+  useEffect(()=>{ if(loading||!uid) return; let v=null; try{ v=JSON.parse(localStorage.getItem("preceptor_ind")||"null"); }catch(e){} if(!v||!v.c) return; if(Date.now()-(v.t||0)>7*86400000){ try{ localStorage.removeItem("preceptor_ind"); }catch(e){} return; }
+    sb.rpc("registrar_indicacao",{p_codigo:v.c}).then(r=>{ const st=r&&r.data; if(st&&st!=="sem_login"){ try{ localStorage.removeItem("preceptor_ind"); }catch(e){} try{ window.__funil&&window.__funil("indicacao_registro",String(st)); }catch(e){} } },()=>{}); },[loading,uid]);
   // gatilho PAYWALL: 2ª vez que fecha a assinatura sem pagar
   const showAssinarRef=useRef(false);
   useEffect(()=>{ if(showAssinarRef.current && !showAssinar && !isPro){ try{ const n=(parseInt(localStorage.getItem("preceptor_paywall_fechou")||"0")+1); localStorage.setItem("preceptor_paywall_fechou",String(n)); if(n>=2 && !pesquisa && pesqOk("paywall")) setPesquisa("paywall"); }catch(e){} } showAssinarRef.current=showAssinar; },[showAssinar,isPro]);
@@ -3671,6 +3679,7 @@ function Shell({session}){
         <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap",alignItems:"center"}}><button className="btn sm" onClick={()=>{ try{ window.__funil&&window.__funil("trial_acabando_cta","h"+trialRestante); }catch(e){} setShowAssinar(true); }}>Continuar com acesso · {precoTxt} / 6 meses</button><span style={{fontSize:12}}><b style={{color:"var(--gold)"}}>Assinando durante o teste: 7 meses pelo preço de 6.</b> <span className="muted">Pix ou cartão, liberação na hora.</span></span></div>
     </div>}
     {tab==="inicio" && trialAtivo && !trialNaoIniciado && <CartaoAvisos uid={uid}/>}
+    {tab==="inicio" && isPro && !!primeiraPaga && !ehLoja() && ["institucional","cortesia"].indexOf(assinatura&&assinatura.plano)<0 && <CartaoIndique/>}
     {tab==="inicio" && diasGuardados>0 && <div className="card" style={{marginTop:16,borderColor:"var(--gold)",fontSize:14,lineHeight:1.5}}><b style={{color:"var(--gold)"}}>🏫 Seus {diasGuardados} dias pagos estão guardados.</b> Eles voltam automaticamente depois do acesso da faculdade: você não perde nada.</div>}
     {avisoTurma && <div className="card" style={{marginTop:16,borderColor:"var(--acc)",fontSize:14}}>{avisoTurma} <span className="link" style={{fontSize:13,marginLeft:6}} onClick={()=>setAvisoTurma("")}>ok</span></div>}
     {tab==="inicio" && turmasCoord.length>0 && <div className="card" style={{marginTop:16,borderColor:"var(--acc)"}}>
@@ -4825,6 +4834,33 @@ async function inscreverAvisos(uid){
   const j=sub.toJSON();
   const r=await sb.from("push_inscricoes").upsert({endpoint:j.endpoint,user_id:uid,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:"endpoint",ignoreDuplicates:true});
   if(r.error) throw r.error; return "ok";
+}
+/* Indique e ganhe: cada colega que assinar pelo link dá +30 dias para quem indicou
+   (gatilho premiar_indicacao no banco, no 1º pagamento do indicado). */
+function CartaoIndique(){
+  const [codigo,setCodigo]=useState(null),[stats,setStats]=useState(null),[msg,setMsg]=useState("");
+  const [oculto,setOculto]=useState(()=>{ try{ const t=+localStorage.getItem("preceptor_indique_oculto")||0; return Date.now()-t<14*86400000; }catch(e){ return false; } });
+  useEffect(()=>{ if(oculto) return; let vivo=true;
+    sb.rpc("meu_codigo_indicacao").then(r=>{ if(vivo&&r&&r.data) setCodigo(r.data); },()=>{});
+    sb.rpc("minhas_indicacoes").then(r=>{ if(vivo&&r&&r.data&&r.data[0]) setStats(r.data[0]); },()=>{});
+    return ()=>{ vivo=false; }; },[oculto]);
+  if(oculto||!codigo) return null;
+  const link="https://preceptor.api.br/?app&cadastro&utm_source=indicacao&ind="+codigo;
+  const texto="Tô usando o Preceptor pra estudar: 17 mil+ questões comentadas de provas reais, provas na íntegra e plano de estudo. Testa 24 h grátis pelo meu link: "+link;
+  const ev=(e)=>{ try{ window.__funil&&window.__funil(e); }catch(_){} };
+  const copiar=async()=>{ ev("indique_copiar"); try{ await navigator.clipboard.writeText(link); setMsg("Link copiado."); }catch(e){ setMsg(link); } };
+  const compartilhar=async()=>{ ev("indique_compartilhar"); try{ if(navigator.share){ await navigator.share({title:"Preceptor",text:texto}); return; } }catch(e){ return; } window.open("https://wa.me/?text="+encodeURIComponent(texto),"_blank"); };
+  return <div className="card" style={{marginTop:16,fontSize:14,lineHeight:1.55}}>
+    <b>🎁 Indique e ganhe 1 mês</b>
+    <div className="muted" style={{marginTop:4}}>Cada colega que assinar pelo seu link te dá <b>30 dias a mais</b> de acesso, somados ao seu vencimento. Ele começa com 24 h grátis.</div>
+    {stats && stats.indicados>0 && <div style={{marginTop:6,fontSize:13}}>{stats.indicados} {stats.indicados===1?"colega entrou":"colegas entraram"} pelo seu link · <b>{stats.recompensados} {stats.recompensados===1?"mês ganho":"meses ganhos"}</b></div>}
+    <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap"}}>
+      <button className="btn sm" onClick={compartilhar}>Compartilhar no WhatsApp</button>
+      <button className="btn ghost sm" onClick={copiar}>Copiar link</button>
+      <button className="btn ghost sm" onClick={()=>{ try{ localStorage.setItem("preceptor_indique_oculto",String(Date.now())); }catch(e){} setOculto(true); }}>Agora não</button>
+    </div>
+    {msg && <div className="muted" style={{marginTop:6,fontSize:12,wordBreak:"break-all"}}>{msg}</div>}
+  </div>;
 }
 function CartaoAvisos({uid}){
   const [estado,setEstado]=useState(()=>{ try{ if(!pushSuportado()||Notification.permission==="denied"||localStorage.getItem("preceptor_avisos")) return "oculto"; }catch(e){ return "oculto"; } return "pergunta"; });

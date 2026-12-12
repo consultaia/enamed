@@ -18,6 +18,7 @@ LET = "ABCDE"
 PROVAS = [
     {
         "slug": "ses-go-2027",
+        "ed": "RESID_SES_GO_2027",
         "arq": "ses-go-2027.json",
         "nome": "SES-GO 2027",
         "titulo": "Gabarito comentado SES-GO 2027 — Residência Médica (Acesso Direto)",
@@ -30,6 +31,7 @@ PROVAS = [
     },
     {
         "slug": "uerj-2027",
+        "ed": "RESID_UERJ_2027",
         "arq": "uerj-2027.json",
         "nome": "UERJ 2027",
         "titulo": "Gabarito comentado UERJ 2027 — Residência Médica (Acesso Direto)",
@@ -170,8 +172,9 @@ def pagina(titulo, desc, url, corpo, extra_head=""):
 """
 
 
-def cta(slug, texto):
-    href = f"/?app&cadastro&utm_source=gabarito&utm_campaign={slug}"
+def cta(slug, texto, ed=None):
+    """Botão do teste grátis. Com ed, o app abre direto nessa prova depois do cadastro."""
+    href = f"/?app&cadastro&utm_source=gabarito&utm_campaign={slug}" + (f"&prova={ed}" if ed else "")
     return f"""<div class="cta"><b>{texto}</b>
 <span class="mut">17 mil+ questões comentadas de provas reais, plano de estudo e simulados. Teste grátis por 24 h, sem cartão; o tempo só começa a contar na primeira questão respondida.</span><br />
 <a class="btn" href="{href}">Testar grátis por 24 h →</a></div>"""
@@ -231,17 +234,17 @@ def gerar_prova(p, qs):
 <h1>{esc(p['titulo'])}</h1>
 <p class="mut">{esc(p['sobre'])}</p>
 <p class="aviso">{p['aviso']}</p>
-{cta(p['slug'], 'Resolva a ' + p['nome'] + ' completa, com todos os comentários')}
+{cta(p['slug'], 'Resolva a ' + p['nome'] + ' completa, com todos os comentários', p.get('ed'))}
 <h2>Gabarito</h2>
 <p class="mut">{len(qs)} questões válidas. {esc(dist)}.</p>
 <div class="gab">{''.join(gab)}</div>
 <h2>Questões comentadas</h2>
 <p class="mut">Comentário completo de {len(abertas)} questões. As demais estão comentadas no app.</p>
 {''.join(bloco_questao(por_num[n], p, True) for n in abertas)}
-{cta(p['slug'], 'Quer o comentário das outras ' + str(len(qs) - len(abertas)) + ' questões?')}
+{cta(p['slug'], 'Quer o comentário das outras ' + str(len(qs) - len(abertas)) + ' questões?', p.get('ed'))}
 <h2>Todas as questões</h2>
 <div class="lista">{''.join(bloco_questao(q, p, False) for q in qs if q["n"] not in abertas)}</div>
-{cta(p['slug'], 'Continue no Preceptor')}
+{cta(p['slug'], 'Continue no Preceptor', p.get('ed'))}
 """
     ld = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "Provas comentadas", "item": f"{SITE}/provas/"},
