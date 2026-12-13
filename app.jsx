@@ -3501,7 +3501,11 @@ function Shell({session}){
   const trialRestante = trialAtivo ? (trialNaoIniciado ? TRIAL_HORAS : Math.max(1, Math.ceil((trialFim - new Date())/3600000))) : 0;
   /* primeiro acesso: quem está no teste e ainda não respondeu nada vê UMA ação clara, não o Início inteiro */
   const [verTudo,setVerTudo]=useState(()=>{ try{ return localStorage.getItem("preceptor_ver_tudo")==="1"; }catch(e){ return false; } });
-  const modoNovato = trialAtivo && !loading && !verTudo && !jaFezDiag && (log||[]).filter(x=>x&&!String(x.id||"").startsWith("lp-")).length===0;
+  const modoNovatoBase = (trialAtivo || isPro) && !loading && !verTudo && !jaFezDiag && (log||[]).filter(x=>x&&!String(x.id||"").startsWith("lp-")).length===0;
+  /* mantém o cartão da 1ª questão aberto depois da resposta (senão some antes de mostrar o comentário) */
+  const [novatoFixo,setNovatoFixo]=useState(false);
+  useEffect(()=>{ if(modoNovatoBase) setNovatoFixo(true); },[modoNovatoBase]);
+  const modoNovato = (modoNovatoBase || novatoFixo) && !verTudo;
   const primeiras5 = ()=>{ const areas=["CM","CIR","GO","PED","MFC"], usadas=new Set(), out=[];
     const base=(window.ENAMED_OFICIAL||[]).filter(q=>q&&typeof q.correta==="number"&&q.correta>=0&&!q.imagem&&String(q.enun||"").length<700);
     areas.forEach(a=>{ const c=base.filter(q=>q.area===a&&!usadas.has(q.id)); if(c.length){ const q=c[Math.floor(Math.random()*c.length)]; usadas.add(q.id); out.push(q); } });
@@ -3680,7 +3684,7 @@ function Shell({session}){
         <div style={{fontSize:14,lineHeight:1.55,marginTop:6}}>{log.length>0?<span>Você já respondeu <b>{log.length}</b> {log.length===1?"questão":"questões"}. </span>:null}Assine agora para não perder o ritmo: seu progresso, caderno de erros e revisões continuam exatamente de onde estão.</div>
         <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap",alignItems:"center"}}><button className="btn sm" onClick={()=>{ try{ window.__funil&&window.__funil("trial_acabando_cta","h"+trialRestante); }catch(e){} setShowAssinar(true); }}>Continuar com acesso · {precoTxt} / 6 meses</button><span style={{fontSize:12}}><b style={{color:"var(--gold)"}}>Assinando durante o teste: 7 meses pelo preço de 6.</b> <span className="muted">Pix ou cartão, liberação na hora.</span></span></div>
     </div>}
-    {tab==="inicio" && trialAtivo && !trialNaoIniciado && <CartaoAvisos uid={uid}/>}
+    {tab==="inicio" && trialAtivo && !trialNaoIniciado && !modoNovato && <CartaoAvisos uid={uid}/>}
     {tab==="inicio" && isPro && !!primeiraPaga && !ehLoja() && ["institucional","cortesia"].indexOf(assinatura&&assinatura.plano)<0 && <CartaoIndique/>}
     {tab==="inicio" && diasGuardados>0 && <div className="card" style={{marginTop:16,borderColor:"var(--gold)",fontSize:14,lineHeight:1.5}}><b style={{color:"var(--gold)"}}>🏫 Seus {diasGuardados} dias pagos estão guardados.</b> Eles voltam automaticamente depois do acesso da faculdade: você não perde nada.</div>}
     {avisoTurma && <div className="card" style={{marginTop:16,borderColor:"var(--acc)",fontSize:14}}>{avisoTurma} <span className="link" style={{fontSize:13,marginLeft:6}} onClick={()=>setAvisoTurma("")}>ok</span></div>}
@@ -3702,15 +3706,13 @@ function Shell({session}){
     </div>; })()}
     {tab==="inicio" && modoNovato && <div className="card" style={{marginTop:16,borderColor:"var(--acc)",padding:"22px 20px"}}>
         {(()=>{ try{ window.__funil&&window.__funil("primeiro_acesso_view",null,null,true); }catch(e){} return null; })()}
-        <div className="tag" style={{color:"var(--acc)"}}>COMECE POR AQUI · 2 MINUTOS</div>
-        <h2 style={{fontSize:24,lineHeight:1.2,margin:"8px 0 8px"}}>Responda 5 questões reais do ENAMED</h2>
-        <div style={{fontSize:14.5,lineHeight:1.55}}>Uma de cada área, com cada alternativa comentada. No fim, você já sabe por onde começar a estudar.</div>
-        <button className="btn" style={{marginTop:16,width:"100%",fontSize:16,padding:"14px 16px"}} onClick={()=>{ try{ window.__funil&&window.__funil("primeiro_acesso_iniciar"); }catch(e){} const qs=primeiras5(); if(qs.length&&window.__TREINAR_GEMEAS) window.__TREINAR_GEMEAS(qs,"Suas primeiras 5 questões · ENAMED"); else setTab("praticar"); }}>⚡ Responder 5 questões agora</button>
+        <PrimeiraQuestao qs={primeiras5} registrar={registrar} uid={uid} pedirAvisos={!isPro}
+          onContinuar={(resto)=>{ setNovatoFixo(false); setTour(false); try{ localStorage.setItem("preceptor_tour_v1","1"); }catch(e){} if(resto.length&&window.__TREINAR_GEMEAS) window.__TREINAR_GEMEAS(resto,"Suas primeiras questões · ENAMED"); else setTab("praticar"); }}/>
         <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap"}}>
           <button className="btn ghost sm" onClick={()=>{ try{ window.__funil&&window.__funil("primeiro_acesso_trilha"); }catch(e){} setTab("trilha"); }}>🧭 Seguir a trilha do que mais cai</button>
           <span className="link muted" style={{fontSize:13,alignSelf:"center"}} onClick={()=>{ setVerTudo(true); try{ localStorage.setItem("preceptor_ver_tudo","1"); }catch(e){} }}>ver todas as opções</span>
         </div>
-        <div className="muted" style={{fontSize:12.5,marginTop:12}}>{trialNaoIniciado?"Seu teste grátis de 24h começa na sua primeira questão. Até lá, tudo liberado.":"Teste grátis com acesso completo por "+trialRestante+"h."}</div>
+        {!isPro && <div className="muted" style={{fontSize:12.5,marginTop:12}}>{trialNaoIniciado?"Seu teste grátis de 24h começa na sua primeira questão. Até lá, tudo liberado.":"Teste grátis com acesso completo por "+trialRestante+"h."}</div>}
     </div>}
     {tab==="inicio" && trialAtivo && trialRestante>3 && !modoNovato && <div className="card" style={{marginTop:16,borderColor:"var(--acc)"}}>
         <div className="tag" style={{color:"var(--acc)"}}>{trialNaoIniciado?"TESTE GRÁTIS · AINDA NÃO COMEÇOU":"TESTE GRÁTIS · "+trialRestante+"h restantes"}</div>
@@ -4862,6 +4864,36 @@ function CartaoIndique(){
       <button className="btn ghost sm" onClick={()=>{ try{ localStorage.setItem("preceptor_indique_oculto",String(Date.now())); }catch(e){} setOculto(true); }}>Agora não</button>
     </div>
     {msg && <div className="muted" style={{marginTop:6,fontSize:12,wordBreak:"break-all"}}>{msg}</div>}
+  </div>;
+}
+/* Primeiro acesso: a 1ª questão já aparece na tela inicial (antes era só um botão,
+   e quase ninguém clicava). Depois de responder, oferece seguir e o lembrete. */
+function PrimeiraQuestao({qs,registrar,uid,pedirAvisos,onContinuar}){
+  const [lista]=useState(()=>{ try{ return qs()||[]; }catch(e){ return []; } });
+  const [sel,setSel]=useState(null);
+  useEffect(()=>{ try{ window.__funil&&window.__funil("primeira_questao_view",null,null,true); }catch(e){} },[]);
+  const q=lista[0]; if(!q) return null;
+  const L="ABCDE", resp=sel!==null, ok=resp&&sel===q.correta;
+  const escolher=i=>{ if(resp) return; setSel(i); const acertou=i===q.correta;
+    try{ registrar(q,acertou); }catch(e){} if(!acertou){ try{ window.__REGISTRAR_ERRO&&window.__REGISTRAR_ERRO(q,"nao_sabia"); }catch(e){} }
+    try{ window.__funil&&window.__funil("primeira_questao_resp",acertou?"acertou":"errou"); }catch(e){} };
+  return <div>
+    <div className="tag" style={{color:"var(--acc)"}}>SUA PRIMEIRA QUESTÃO · {q.fonte?String(q.fonte).replace(/^Prova Oficial /,""):"ENAMED"}</div>
+    <div style={{fontSize:15.5,lineHeight:1.55,margin:"10px 0 12px"}}>{q.enun}</div>
+    {q.alts.map((a,i)=>{ const certa=resp&&i===q.correta, errada=resp&&i===sel&&!ok;
+      return <button key={i} type="button" onClick={()=>escolher(i)} disabled={resp}
+        style={{display:"block",width:"100%",textAlign:"left",padding:"12px 14px",marginBottom:8,borderRadius:12,fontSize:14.5,lineHeight:1.45,
+          background:certa?"rgba(61,220,151,.14)":errada?"rgba(255,99,99,.12)":"var(--panel2)",
+          border:"1.5px solid "+(certa?"var(--acc)":errada?"var(--bad)":"var(--line, transparent)"),color:"var(--ink)",cursor:resp?"default":"pointer"}}>
+        <b>{L[i]})</b> {a}{certa?" ✓":errada?" ✗":""}</button>; })}
+    {!resp && <div className="muted" style={{fontSize:12.5}}>Toque na alternativa que você marcaria.</div>}
+    {resp && <div style={{marginTop:6}}>
+      <div style={{fontSize:16,fontWeight:700,color:ok?"var(--acc)":"var(--bad)"}}>{ok?"Acertou!":"Não foi dessa vez."}</div>
+      <div style={{fontSize:14,lineHeight:1.55,marginTop:6}}>{q.coment}</div>
+      {!ok && <div className="muted" style={{fontSize:12.5,marginTop:6}}>Ela já foi para o seu caderno de erros, para revisar depois.</div>}
+      <button className="btn" style={{marginTop:14,width:"100%",fontSize:16,padding:"14px 16px"}} onClick={()=>{ try{ window.__funil&&window.__funil("primeira_questao_continuar"); }catch(e){} onContinuar(lista.slice(1)); }}>Próxima questão →</button>
+      {pedirAvisos && <CartaoAvisos uid={uid}/>}
+    </div>}
   </div>;
 }
 function CartaoAvisos({uid}){
