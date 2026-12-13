@@ -10676,6 +10676,10 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
   const cpfLimpo=(cpf||"").replace(/\D/g,"");
   const [emailMp,setEmailMp]=useState(email||"");
   const mensalTxt="R$ "+(((window.PRECO_CFG||{}).VALOR_MENSAL)||19.9).toFixed(2).replace(".",",");
+  /* Plano anual: mesmo valor da oferta anual na Hotmart e do VALOR_ANUAL do worker */
+  const valorAnual=((window.PRECO_CFG||{}).VALOR_ANUAL)||149.9;
+  const anualTxt="R$ "+valorAnual.toFixed(2).replace(".",",");
+  const economiaAnual=Math.round((2*(((window.__PRECO||{}).valor)||89.9)-valorAnual)*100)/100;
   /* Assinatura mensal com o cartão digitado aqui (formulário seguro do Mercado Pago): não exige conta MP */
   const brickRef=React.useRef(null);
   const valorMensal=((window.PRECO_CFG||{}).VALOR_MENSAL)||19.9;
@@ -10738,7 +10742,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
   };
   const copiar=()=>{if(pix&&pix.qr_code){navigator.clipboard.writeText(pix.qr_code);setCopiado(true);setTimeout(()=>setCopiado(false),1500);}};
   const verificarAgora=async()=>{const ok=await onVerificar();if(ok){if(pollRef.current)clearInterval(pollRef.current);setEtapa("sucesso");}};
-  useEffect(()=>{ if(etapa==="sucesso"){ try{ window.__funil&&window.__funil("pagamento_ok",String(((window.PRECO_CFG||{}).VALOR_NOVO)||89.9),null,true); }catch(e){} } },[etapa]);
+  useEffect(()=>{ if(etapa==="sucesso"){ try{ window.__funil&&window.__funil("pagamento_ok",String((pix&&pix.valor)||((window.PRECO_CFG||{}).VALOR_NOVO)||89.9),null,true); }catch(e){} } },[etapa]);
 
   const overlay={position:"fixed",inset:0,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",padding:18,zIndex:50};
   return <div style={overlay} onClick={onClose}>
@@ -10749,22 +10753,29 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
 
       {etapa==="plano" && <div>
         {venceu && <div className="card" style={{marginBottom:12,borderColor:"var(--gold)",background:"rgba(230,180,80,.08)"}}><b style={{color:"var(--gold)"}}>Sua assinatura venceu.</b> Isto é uma renovação, não uma cobrança nova — seu histórico e progresso continuam salvos.</div>}
-        <div className="muted" style={{fontSize:14,marginBottom:14}}>Escolha: Pix à vista por 6 meses ou mensal no cartão. Acesso liberado automaticamente após a confirmação.</div>
+        <div className="muted" style={{fontSize:14,marginBottom:14}}>Escolha: Pix à vista por 6 ou 12 meses, ou mensal no cartão. Acesso liberado automaticamente após a confirmação.</div>
         <CodigoFaculdade onOk={async()=>{ try{ await onVerificar(); }catch(e){} try{ window.__CARREGAR_GUARDADOS&&window.__CARREGAR_GUARDADOS(); }catch(e){} onClose(); }}/>
 
+        <div style={{marginBottom:12}}>
+          <label style={{fontSize:12,color:"var(--muted)",display:"block",marginBottom:4}}>CPF (obrigatório para o Pix)</label>
+          <input value={cpf} onChange={e=>setCpf(e.target.value)} inputMode="numeric" placeholder="000.000.000-00" maxLength={14}
+            style={{width:"100%",padding:"11px 13px",borderRadius:9,border:"1px solid var(--line)",background:"var(--bg)",color:"var(--ink)",fontSize:15}} />
+          {cpf && cpfLimpo.length!==11 && <div style={{fontSize:11.5,color:"var(--bad,#ff6b6b)",marginTop:4}}>O CPF deve ter 11 dígitos.</div>}
+          {msg && etapa==="plano" && <div style={{fontSize:12.5,color:"var(--bad,#ff6b6b)",marginTop:6}}>{msg}</div>}
+        </div>
         <div className="card" style={{background:"var(--flip)",color:"var(--flipink)",border:"1px solid var(--gold)",marginBottom:12,position:"relative"}}>
           <b style={{fontSize:16}}>Acesso completo — 6 meses</b>
           <div style={{fontSize:28,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{((window.__PRECO||{}).txt||"R$ 49,90")}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
           <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por 6 meses: {CURRICULO.length} assuntos, 17 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
           <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"Menos de R$ "+Math.ceil((((window.__PRECO||{}).valor)||49.9)/(((window.__PRECO||{}).meses)||6))+" por mês para organizar sua reta final."}</div>
-          <div style={{marginBottom:10}}>
-            <label style={{fontSize:12,color:"var(--muted)",display:"block",marginBottom:4}}>CPF (obrigatório para o Pix)</label>
-            <input value={cpf} onChange={e=>setCpf(e.target.value)} inputMode="numeric" placeholder="000.000.000-00" maxLength={14}
-              style={{width:"100%",padding:"11px 13px",borderRadius:9,border:"1px solid var(--line)",background:"var(--bg)",color:"var(--ink)",fontSize:15}} />
-            {cpf && cpfLimpo.length!==11 && <div style={{fontSize:11.5,color:"var(--bad,#ff6b6b)",marginTop:4}}>O CPF deve ter 11 dígitos.</div>}
-          </div>
-          {msg && etapa==="plano" && <div style={{fontSize:12.5,color:"var(--bad,#ff6b6b)",marginBottom:8}}>{msg}</div>}
           <button className="btn" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("semestral")}>Pagar {((window.__PRECO||{}).txt||"R$ 49,90")} no Pix</button>
+        </div>
+        <div className="card" style={{marginBottom:12}}>
+          <b style={{fontSize:16}}>Acesso completo — 12 meses</b>
+          <div style={{fontSize:26,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{anualTxt}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
+          <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>O mesmo acesso completo por 1 ano inteiro. Sem mensalidade, sem renovação automática.</div>
+          <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"R$ "+(valorAnual/12).toFixed(2).replace(".",",")+" por mês"+(economiaAnual>0?" · R$ "+economiaAnual.toFixed(2).replace(".",",")+" a menos que dois pacotes de 6 meses":"")+"."}</div>
+          <button className="btn ghost" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("anual")}>Pagar {anualTxt} no Pix</button>
         </div>
         <div className="card" style={{marginBottom:4}}>
           <b style={{fontSize:16}}>Mensal no cartão</b>
