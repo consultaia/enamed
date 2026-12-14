@@ -3526,10 +3526,12 @@ function Shell({session}){
   const fundador=!!(primeiraPaga&&primeiraPaga.criado_em&&new Date(primeiraPaga.criado_em)<dataCorte);
   const precoValor=(antesCorte||fundador)?PC.VALOR_INICIAL:PC.VALOR_NOVO;
   const precoTxt="R$ "+precoValor.toFixed(2).replace(".",",");
+  /* Pix de R$ 89,90 dá 7 meses (igual à oferta da Hotmart); fundador (R$ 49,90) continua 6 */
+  const mesesPix=(antesCorte||fundador)?6:7;
   const dataCorteTxt=dataCorte.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric"});
   const valorNovoTxt="R$ "+PC.VALOR_NOVO.toFixed(2).replace(".",",");
   const diasParaVencer=(isPro&&assinatura&&assinatura.expira_em)?Math.ceil((new Date(assinatura.expira_em)-new Date())/86400000):null;
-  useEffect(()=>{ try{ window.__PRECO={valor:precoValor,txt:precoTxt,fundador,antesCorte,dataCorteTxt,valorNovoTxt,meses:PC.MESES}; }catch(e){} },[precoValor,fundador,antesCorte]);
+  useEffect(()=>{ try{ window.__PRECO={valor:precoValor,txt:precoTxt,fundador,antesCorte,dataCorteTxt,valorNovoTxt,meses:mesesPix}; }catch(e){} },[precoValor,fundador,antesCorte]);
   const isAdmin = !!(session&&session.user&&session.user.email===ADMIN_EMAIL);
   useEffect(()=>{ try{ window.__PRO=!!isPro; window.__ACESSO=!!acesso; window.__ABRIR_ASSINAR=()=>setShowAssinar(true); window.__SET_TAB=(t)=>{ setDiag(null); setRevisando(false); setTab(t); }; window.__SET_DIAG=(m)=>{setRevisando(false);setDiag(m);setTab("trilha");irAoTopo();};
     /* reconfere a assinatura PAGA (o teste grátis não libera a IA) */
@@ -3639,7 +3641,7 @@ function Shell({session}){
         </div>
         <div className="muted" style={{fontSize:13,marginTop:8,lineHeight:1.5}}>Libera os {CURRICULO.length} assuntos da Trilha, {questoes.length}+ questões, provas oficiais, simulados, Internato, flashcards, seu progresso e a IA (OSCE, tira-dúvida, resolver por foto).</div>
         <div className="row" style={{gap:10,marginTop:14,flexWrap:"wrap",alignItems:"center"}}>
-          <button className="btn" onClick={()=>setShowAssinar(true)}>{primeiraPaga?"Renovar":"Assinar"} · {precoTxt} / 6 meses</button>
+          <button className="btn" onClick={()=>setShowAssinar(true)}>{primeiraPaga?"Renovar":"Assinar"} · {precoTxt} / {mesesPix} meses</button>
           <button className="btn ghost sm" onClick={async()=>{ let ok=false; try{ ok=await recarregarAssinatura(); }catch(e){}
             if(!ok) alert("Ainda não encontrei seu pagamento. Se acabou de pagar, espere 1 minuto e toque de novo — ou fale com o suporte aqui embaixo."); }}>Já paguei — conferir</button>
         </div>
@@ -3724,17 +3726,17 @@ function Shell({session}){
     {tab==="inicio" && isPro && (fundador || (diasParaVencer!==null && diasParaVencer<=30)) && <div className="card" style={{marginTop:16,borderColor:"var(--gold)"}}>
       {fundador && <div style={{fontSize:13}}><b style={{color:"var(--gold)"}}>🏅 Membro fundador.</b> Você entrou no começo — seu preço fica em <b>{"R$ "+PC.VALOR_INICIAL.toFixed(2).replace(".",",")}</b> em todas as renovações, mesmo depois do reajuste.</div>}
       {diasParaVencer!==null && diasParaVencer<=30 && <div style={{fontSize:13,marginTop:fundador?8:0}}>{diasParaVencer>0?<span>Sua assinatura vence em <b>{diasParaVencer} dia{diasParaVencer===1?"":"s"}</b>.</span>:<span><b>Sua assinatura venceu.</b></span>} Renovando agora, os dias que restam são <b>somados</b> aos novos 6 meses.
-        <div style={{marginTop:8}}><button className="btn sm" onClick={()=>setShowAssinar(true)}>Renovar · {precoTxt} / 6 meses</button></div></div>}
+        <div style={{marginTop:8}}><button className="btn sm" onClick={()=>setShowAssinar(true)}>Renovar · {precoTxt} / {mesesPix} meses</button></div></div>}
     </div>}
     {tab==="inicio" && !acesso && trialFim && (new Date()-trialFim)<7*24*3600*1000 && <div className="card" style={{marginTop:16,borderColor:"var(--gold)"}}>
       <div className="tag" style={{color:"var(--gold)"}}>SEU TESTE TERMINOU</div>
       <div style={{fontSize:14,lineHeight:1.55,marginTop:4}}>Nestas 24 horas você respondeu <b>{log.length}</b> questões{metaDias.length?<span>, bateu <b>{metaDias.length}</b> meta{metaDias.length>1?"s":""}</span>:null}{calcEstimativa(log)!=null?<span> e sua nota estimada chegou a <b>{calcEstimativa(log)}%</b></span>:null}. <b>Está tudo salvo</b> — sequência, caderno de erros, revisão espaçada e progresso. Assine e continue exatamente de onde parou.</div>
-      <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap"}}><button className="btn sm" onClick={()=>setShowAssinar(true)}>Continuar · {precoTxt} / 6 meses</button><span className="muted" style={{fontSize:12,alignSelf:"center"}}>Pix, na hora, sem renovação automática.</span></div>
+      <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap"}}><button className="btn sm" onClick={()=>setShowAssinar(true)}>Continuar · {precoTxt} / {mesesPix} meses</button><span className="muted" style={{fontSize:12,alignSelf:"center"}}>Pix, na hora, sem renovação automática.</span></div>
     </div>}
     {tab==="inicio" && !acesso && <div className="lock" style={{marginTop:16,textAlign:"left"}}>
       <b>Você está na versão de demonstração.</b> Ela mostra 1 assunto da Trilha e 2 questões — uma amostra do método.
       <div className="muted" style={{fontSize:13,marginTop:6}}>O Combo até o ENAMED libera: os {CURRICULO.length} assuntos da Trilha, {questoes.length}+ questões, simulados no formato oficial, dashboard de padrões completo e resolver questão por foto.</div>
-      <div style={{marginTop:12}}><button className="btn" onClick={()=>setShowAssinar(true)}>Liberar acesso — {precoTxt} (6 meses)</button>{antesCorte&&!fundador&&<div style={{fontSize:12,marginTop:8}}><b style={{color:"var(--gold)"}}>🏅 Preço fundador:</b> assine até <b>{dataCorteTxt}</b> e renove sempre por {precoTxt}. Depois sobe para {valorNovoTxt} para quem entrar.</div>}</div>
+      <div style={{marginTop:12}}><button className="btn" onClick={()=>setShowAssinar(true)}>Liberar acesso — {precoTxt} ({mesesPix} meses)</button>{antesCorte&&!fundador&&<div style={{fontSize:12,marginTop:8}}><b style={{color:"var(--gold)"}}>🏅 Preço fundador:</b> assine até <b>{dataCorteTxt}</b> e renove sempre por {precoTxt}. Depois sobe para {valorNovoTxt} para quem entrar.</div>}</div>
     </div>}
     {showAssinar && <Assinar uid={uid} email={session.user.email} venceu={!!primeiraPaga&&!isPro} onClose={()=>setShowAssinar(false)} onVerificar={recarregarAssinatura}/>}
 
@@ -10824,8 +10826,8 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
   const mensalTxt="R$ "+(((window.PRECO_CFG||{}).VALOR_MENSAL)||19.9).toFixed(2).replace(".",",");
   /* Plano anual: mesmo valor da oferta anual na Hotmart e do VALOR_ANUAL do worker */
   const valorAnual=((window.PRECO_CFG||{}).VALOR_ANUAL)||149.9;
+  const mesesPix=((window.__PRECO||{}).meses)||7;
   const anualTxt="R$ "+valorAnual.toFixed(2).replace(".",",");
-  const economiaAnual=Math.round((2*(((window.__PRECO||{}).valor)||89.9)-valorAnual)*100)/100;
   /* Assinatura mensal com o cartão digitado aqui (formulário seguro do Mercado Pago): não exige conta MP */
   const brickRef=React.useRef(null);
   const valorMensal=((window.PRECO_CFG||{}).VALOR_MENSAL)||19.9;
@@ -10899,7 +10901,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
 
       {etapa==="plano" && <div>
         {venceu && <div className="card" style={{marginBottom:12,borderColor:"var(--gold)",background:"rgba(230,180,80,.08)"}}><b style={{color:"var(--gold)"}}>Sua assinatura venceu.</b> Isto é uma renovação, não uma cobrança nova — seu histórico e progresso continuam salvos.</div>}
-        <div className="muted" style={{fontSize:14,marginBottom:14}}>Escolha: Pix à vista por 6 ou 12 meses, ou mensal no cartão. Acesso liberado automaticamente após a confirmação.</div>
+        <div className="muted" style={{fontSize:14,marginBottom:14}}>Escolha: Pix à vista por {mesesPix} ou 12 meses, ou mensal no cartão. Acesso liberado automaticamente após a confirmação.</div>
         <CodigoFaculdade onOk={async()=>{ try{ await onVerificar(); }catch(e){} try{ window.__CARREGAR_GUARDADOS&&window.__CARREGAR_GUARDADOS(); }catch(e){} onClose(); }}/>
 
         <div style={{marginBottom:12}}>
@@ -10910,17 +10912,17 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
           {msg && etapa==="plano" && <div style={{fontSize:12.5,color:"var(--bad,#ff6b6b)",marginTop:6}}>{msg}</div>}
         </div>
         <div className="card" style={{background:"var(--flip)",color:"var(--flipink)",border:"1px solid var(--gold)",marginBottom:12,position:"relative"}}>
-          <b style={{fontSize:16}}>Acesso completo — 6 meses</b>
+          <b style={{fontSize:16}}>Acesso completo — {mesesPix} meses</b>
           <div style={{fontSize:28,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{((window.__PRECO||{}).txt||"R$ 49,90")}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
-          <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por 6 meses: {CURRICULO.length} assuntos, 17 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
-          <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"Menos de R$ "+Math.ceil((((window.__PRECO||{}).valor)||49.9)/(((window.__PRECO||{}).meses)||6))+" por mês para organizar sua reta final."}</div>
+          <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por {mesesPix} meses: {CURRICULO.length} assuntos, 17 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
+          <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"Menos de R$ "+Math.ceil((((window.__PRECO||{}).valor)||49.9)/mesesPix)+" por mês para organizar sua reta final."}</div>
           <button className="btn" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("semestral")}>Pagar {((window.__PRECO||{}).txt||"R$ 49,90")} no Pix</button>
         </div>
         <div className="card" style={{marginBottom:12}}>
           <b style={{fontSize:16}}>Acesso completo — 12 meses</b>
           <div style={{fontSize:26,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{anualTxt}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
           <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>O mesmo acesso completo por 1 ano inteiro. Sem mensalidade, sem renovação automática.</div>
-          <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"R$ "+(valorAnual/12).toFixed(2).replace(".",",")+" por mês"+(economiaAnual>0?" · R$ "+economiaAnual.toFixed(2).replace(".",",")+" a menos que dois pacotes de 6 meses":"")+"."}</div>
+          <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"R$ "+(valorAnual/12).toFixed(2).replace(".",",")+" por mês, o menor valor mensal do Preceptor."}</div>
           <button className="btn ghost" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("anual")}>Pagar {anualTxt} no Pix</button>
         </div>
         <div className="card" style={{marginBottom:4}}>
@@ -10966,7 +10968,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
         </div>
         {msg && <div className="muted" style={{fontSize:11.5,marginBottom:12}}>Resposta do Mercado Pago: {msg}</div>}
         <div style={{display:"flex",flexDirection:"column",gap:8}}>
-          <button className="btn" onClick={()=>{ setRecusaCartao(false); setMsg(""); setEtapa("plano"); }}>Pagar no Pix: 6 meses por {((window.__PRECO||{}).txt||"R$ 49,90")}</button>
+          <button className="btn" onClick={()=>{ setRecusaCartao(false); setMsg(""); setEtapa("plano"); }}>Pagar no Pix: {mesesPix} meses por {((window.__PRECO||{}).txt||"R$ 49,90")}</button>
           <button className="btn ghost" onClick={abrirCartao}>Tentar com outro cartão</button>
         </div>
       </div>}
