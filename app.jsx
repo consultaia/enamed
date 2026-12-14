@@ -3641,7 +3641,7 @@ function Shell({session}){
         </div>
         <div className="muted" style={{fontSize:13,marginTop:8,lineHeight:1.5}}>Libera os {CURRICULO.length} assuntos da Trilha, {questoes.length}+ questões, provas oficiais, simulados, Internato, flashcards, seu progresso e a IA (OSCE, tira-dúvida, resolver por foto).</div>
         <div className="row" style={{gap:10,marginTop:14,flexWrap:"wrap",alignItems:"center"}}>
-          <button className="btn" onClick={()=>setShowAssinar(true)}>{primeiraPaga?"Renovar":"Assinar"} · {precoTxt} / {mesesPix} meses</button>
+          <button className="btn" onClick={()=>setShowAssinar(true)}>{primeiraPaga?"Renovar":"Assinar"} · {precoTxt} / {mesesPix===7?"6 meses + 1 de bônus":mesesPix+" meses"}</button>
           <button className="btn ghost sm" onClick={async()=>{ let ok=false; try{ ok=await recarregarAssinatura(); }catch(e){}
             if(!ok) alert("Ainda não encontrei seu pagamento. Se acabou de pagar, espere 1 minuto e toque de novo — ou fale com o suporte aqui embaixo."); }}>Já paguei — conferir</button>
         </div>
@@ -3736,7 +3736,7 @@ function Shell({session}){
     {tab==="inicio" && !acesso && <div className="lock" style={{marginTop:16,textAlign:"left"}}>
       <b>Você está na versão de demonstração.</b> Ela mostra 1 assunto da Trilha e 2 questões — uma amostra do método.
       <div className="muted" style={{fontSize:13,marginTop:6}}>O Combo até o ENAMED libera: os {CURRICULO.length} assuntos da Trilha, {questoes.length}+ questões, simulados no formato oficial, dashboard de padrões completo e resolver questão por foto.</div>
-      <div style={{marginTop:12}}><button className="btn" onClick={()=>setShowAssinar(true)}>Liberar acesso — {precoTxt} ({mesesPix} meses)</button>{antesCorte&&!fundador&&<div style={{fontSize:12,marginTop:8}}><b style={{color:"var(--gold)"}}>🏅 Preço fundador:</b> assine até <b>{dataCorteTxt}</b> e renove sempre por {precoTxt}. Depois sobe para {valorNovoTxt} para quem entrar.</div>}</div>
+      <div style={{marginTop:12}}><button className="btn" onClick={()=>setShowAssinar(true)}>Liberar acesso — {precoTxt} ({mesesPix===7?"6 meses + 1 de bônus":mesesPix+" meses"})</button>{antesCorte&&!fundador&&<div style={{fontSize:12,marginTop:8}}><b style={{color:"var(--gold)"}}>🏅 Preço fundador:</b> assine até <b>{dataCorteTxt}</b> e renove sempre por {precoTxt}. Depois sobe para {valorNovoTxt} para quem entrar.</div>}</div>
     </div>}
     {showAssinar && <Assinar uid={uid} email={session.user.email} venceu={!!primeiraPaga&&!isPro} onClose={()=>setShowAssinar(false)} onVerificar={recarregarAssinatura}/>}
 
@@ -10912,9 +10912,9 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
           {msg && etapa==="plano" && <div style={{fontSize:12.5,color:"var(--bad,#ff6b6b)",marginTop:6}}>{msg}</div>}
         </div>
         <div className="card" style={{background:"var(--flip)",color:"var(--flipink)",border:"1px solid var(--gold)",marginBottom:12,position:"relative"}}>
-          <b style={{fontSize:16}}>Acesso completo — {mesesPix} meses</b>
+          <b style={{fontSize:16}}>Acesso completo — {mesesPix===7?"6 meses + 1 de bônus":mesesPix+" meses"}</b>{mesesPix===7&&<span className="pill" style={{marginLeft:8,color:"var(--gold)",borderColor:"var(--gold)",fontSize:11.5,verticalAlign:"middle"}}>🎁 +1 mês grátis</span>}
           <div style={{fontSize:28,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{((window.__PRECO||{}).txt||"R$ 49,90")}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
-          <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por {mesesPix} meses: {CURRICULO.length} assuntos, 17 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
+          <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por {mesesPix===7?"7 meses (6 + 1 de bônus)":mesesPix+" meses"}: {CURRICULO.length} assuntos, 17 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
           <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"Menos de R$ "+Math.ceil((((window.__PRECO||{}).valor)||49.9)/mesesPix)+" por mês para organizar sua reta final."}</div>
           <button className="btn" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("semestral")}>Pagar {((window.__PRECO||{}).txt||"R$ 49,90")} no Pix</button>
         </div>
