@@ -3566,7 +3566,9 @@ function Shell({session}){
     setMeta(m); setMetaConfig(false); try{localStorage.setItem("preceptor_meta",JSON.stringify(m))}catch(e){}
     try{ await sb.from("meta_diaria").upsert({user_id:uid,meta:m.meta,modo:m.modo,area_foco:m.area_foco,atualizado_em:new Date().toISOString()}); }catch(e){}
   };
-  const registrar=async(q,ok)=>{
+  const registrar=async(q,ok,alt)=>{
+    /* letra marcada: vem no 3º argumento ou do último clique na questão (para a % por alternativa) */
+    let altN=(typeof alt==="number")?alt:null; try{ if(altN===null){ const g=(window.__ULT_ALT||{})[q.id]; if(typeof g==="number") altN=g; } }catch(e){}
     setInicioTeste(v=>v||new Date().toISOString());
     const entrada={id:q.id,area:q.area,tema:q.tema,ok,dia:dataLocal()};
     setLog(l=>[...l,entrada]);
@@ -3574,7 +3576,7 @@ function Shell({session}){
     setSrs(s=>({...s,[q.id]:nova}));
     /* grava localmente ANTES de tentar a rede: nada se perde se a conexão cair */
     const item={ t:Date.now(), log:entrada,
-      r:{user_id:uid,questao_id:q.id,area:q.area,tema:q.tema,acertou:ok},
+      r:{user_id:uid,questao_id:q.id,area:q.area,tema:q.tema,acertou:ok,alternativa:altN},
       s:{user_id:uid,questao_id:q.id,ef:nova.ef,intervalo:nova.intervalo,reps:nova.reps,due:nova.due} };
     setPendentes(obEnfileirar(uid,item));
     obEnviar(sb,uid,setPendentes);
@@ -4875,7 +4877,7 @@ function PrimeiraQuestao({qs,registrar,uid,pedirAvisos,onContinuar}){
   const q=lista[0]; if(!q) return null;
   const L="ABCDE", resp=sel!==null, ok=resp&&sel===q.correta;
   const escolher=i=>{ if(resp) return; setSel(i); const acertou=i===q.correta;
-    try{ registrar(q,acertou); }catch(e){} if(!acertou){ try{ window.__REGISTRAR_ERRO&&window.__REGISTRAR_ERRO(q,"nao_sabia"); }catch(e){} }
+    try{ registrar(q,acertou,i); }catch(e){} if(!acertou){ try{ window.__REGISTRAR_ERRO&&window.__REGISTRAR_ERRO(q,"nao_sabia"); }catch(e){} }
     try{ window.__funil&&window.__funil("primeira_questao_resp",acertou?"acertou":"errou"); }catch(e){} };
   return <div>
     <div className="tag" style={{color:"var(--acc)"}}>SUA PRIMEIRA QUESTÃO · {q.fonte?String(q.fonte).replace(/^Prova Oficial /,""):"ENAMED"}</div>
@@ -5279,12 +5281,84 @@ function voz(pool, seed, vars){
   Object.keys(vars||{}).forEach(k=>{ t=t.split("{"+k+"}").join(vars[k]); });
   return t;
 }
-function vozAcerto(seed){
+function vozAcerto(seed,tom){
+  tom=tom||lerTom();
+  if(tom!=="original"&&TONS[tom]) return TONS[tom].acerto[vozHash(seed)%TONS[tom].acerto.length]+" ";
   let seq=0; try{ seq=(window.__SEQ_ACERTOS||0); }catch(e){}
   if(VOZ.acertoSeq[seq]) return VOZ.acertoSeq[seq]+" ";
   return voz("acerto",seed)+" ";
 }
-function vozErro(seed){ return voz("erro",seed)+" "; }
+function vozErro(seed,tom){
+  tom=tom||lerTom();
+  if(tom!=="original"&&TONS[tom]) return TONS[tom].erro[vozHash(seed)%TONS[tom].erro.length]+" ";
+  return voz("erro",seed)+" ";
+}
+/* =================== TOM DA CORREÇÃO (escolha do aluno) ===================
+   original = o Preceptor de sempre; bravo = preceptor de plantão exigente (sem palavrão);
+   divertido = humilhação com classe: insulto elegante, para rir do próprio erro. */
+const TOM_KEY="preceptor_tom_correcao";
+function lerTom(){ try{ const v=localStorage.getItem(TOM_KEY); return (v==="bravo"||v==="divertido")?v:"original"; }catch(e){ return "original"; } }
+const TONS={
+  bravo:{
+    acerto:["Certo. Não fez mais que a obrigação.","Acertou. Próxima, sem enrolar.","Correto. Não comemora, segue.","Isso. É o mínimo pra quem quer a vaga.",
+      "Acertou. Quero ver acertar a difícil.","Certo. Plantão não para: próxima.","Bom. Mas bom não passa; constante passa.","Correto. Agora repete isso na prova, sob pressão.",
+      "Acertou. Guarda o sorriso pro dia do resultado.","Ok. Essa era pra acertar mesmo."],
+    erro:["Errou! No plantão isso vira intercorrência. Lê o comentário agora:","Não, Doc. Não. Volta pro básico:","Isso na prova te custa a vaga. Presta atenção:",
+      "Quem te ensinou isso? Esquece. Aprende certo:","Paciente na sua mão e você me marca isso? Lê:","Inaceitável. Essa cai todo ano:",
+      "Errou a mais cobrada do tema. Sem desculpa:","Chutou, né? Eu vi. Agora estuda:","Para tudo. Com essa conduta o paciente não sai bem. O certo é:",
+      "Assim não, Doc. Assim a banca te elimina:","Leu o enunciado ou só passou o olho? Lê de novo e depois isto:","Errar isso no internato? Corrige já:",
+      "Eu não vou repetir. Lê com atenção:","Essa é de primeiro plantão. Vergonha técnica. Estuda:","De novo não, Doc. Anota isso no caderno:"]
+  },
+  divertido:{
+    acerto:["Acertou. Confesso que não esperava, mas acertou.","Olha só: um lampejo de medicina baseada em evidências.","Correto. A banca pede desculpas pelo incômodo.",
+      "Acertou com a serenidade de quem sabia. Sabia?","Correto. Seus neurônios fizeram sinapse; fica registrado em prontuário.","Muito bem. Hoje o córtex compareceu ao plantão.",
+      "Certo. Não deixe isso subir à cabeça; ela já está ocupada.","Impecável. Até parece que estudou.","Acertou. Pode guardar a humildade, hoje ela não foi necessária.",
+      "Correto. Uma raridade digna de relato de caso."],
+    erro:["Seu conhecimento sobre o tema é raro. Quase extinto.","Interessante. Errado, mas interessante.","Você não errou: apenas discordou da diretriz. Ousado.",
+      "Raciocínio clínico em fase assintomática.","Sua resposta tem a confiança de um residente e o embasamento de um horóscopo.","Uma escolha corajosa. A banca agradece a contribuição.",
+      "Conhecimento com baixa adesão ao tratamento.","Impermeável à diretriz, pelo visto.","Processamento cognitivo ainda em período de incubação.",
+      "A banca montou essa pegadinha pensando em alguém. Prazer em conhecer.","Alta sensibilidade para errar, nenhuma especificidade.","Brilhante, se a pergunta fosse outra.",
+      "Você seguiu o instinto. O instinto não fez residência.","A memória sobre esse assunto tem meia-vida curtíssima.","Achado incidental: lacuna de conhecimento. Conduta abaixo:",
+      "Que resposta. O paciente discorda, mas que resposta.","Conhecimento em fase pré-sintomática. Vamos tratar:","Erudição seletiva: selecionou justamente a errada."]
+  }
+};
+function SeletorTom({tom,setTom}){
+  const b=(v,rot)=><button type="button" className={"btn sm"+(tom===v?"":" ghost")} style={{padding:"4px 10px",fontSize:12.5}}
+    onClick={()=>{ setTom(v); try{ localStorage.setItem(TOM_KEY,v); }catch(e){} try{ window.__funil&&window.__funil("tom_correcao",v); }catch(e){} }}>{rot}</button>;
+  return <div className="row" style={{gap:6,alignItems:"center",flexWrap:"wrap",marginTop:8}}><span className="muted" style={{fontSize:12}}>Tom da correção:</span>{b("original","🩺 Preceptor")}{b("bravo","😤 Bravo")}{b("divertido","🎩 Humilhação com classe")}</div>;
+}
+/* % dos alunos por alternativa (só com 5+ respostas; o servidor não devolve menos) */
+const __pctCache={};
+function usePctAlternativas(id,ativo){
+  const [d,setD]=useState(()=>__pctCache[id]||null);
+  useEffect(()=>{ setD(__pctCache[id]||null); if(!ativo||!id||__pctCache[id]) return; let vivo=true;
+    try{ sb.rpc("stats_alternativas",{p_questao:id}).then(({data})=>{ if(!vivo||!Array.isArray(data)||!data.length) return;
+      const n=data.reduce((t,x)=>t+(+x.n||0),0); if(n<5) return; const pct={}; data.forEach(x=>{ pct[x.alternativa]=Math.round((+x.n||0)/n*100); });
+      __pctCache[id]={n,pct}; setD(__pctCache[id]); },()=>{}); }catch(e){}
+    return ()=>{ vivo=false; }; },[id,ativo]);
+  return d;
+}
+function textoPuro(t){ return String(t==null?"":t).replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]*>/g,"").replace(/\*\*/g,"").replace(/&nbsp;/g," ").trim(); }
+function OuvirCorrecao({frase,q}){
+  const ps=[frase].concat(String(textoPuro(q.coment)).split(/\n\s*\n/)).map(x=>String(x||"").trim()).filter(Boolean);
+  const suporta=typeof window!=="undefined"&&"speechSynthesis" in window&&typeof window.SpeechSynthesisUtterance!=="undefined";
+  const [tocando,setTocando]=useState(false); const tk=useRef(0);
+  const parar=()=>{ tk.current++; try{ window.speechSynthesis.cancel(); }catch(e){} setTocando(false); };
+  useEffect(()=>()=>{ if(tocando){ try{ window.speechSynthesis.cancel(); }catch(e){} } },[tocando]);
+  useEffect(()=>{ parar(); },[q.id]);
+  if(!suporta||ps.length<2) return null;
+  /* usa a voz e a velocidade escolhidas na leitura das aulas */
+  const tocar=()=>{ if(window.__leitorAtivo){ try{ window.__leitorAtivo(); }catch(e){} }
+    const meu=++tk.current; const fat=fatiarFala(ps); let vel=1; try{ const v=parseFloat(PLS.get(VOZ_KEY)||""); if(v>0) vel=v; }catch(e){}
+    setTocando(true);
+    vozesProntas().then(()=>{ const falar=(i)=>{ if(meu!==tk.current) return; if(i>=fat.length){ setTocando(false); return; }
+      const u=new SpeechSynthesisUtterance(fat[i].t); u.lang="pt-BR"; const v=escolherVoz(); if(v){ try{ u.voice=v; }catch(e){} if(v.lang) u.lang=v.lang; } u.rate=vel;
+      u.onend=()=>falar(i+1); u.onerror=(e)=>{ if(e&&e.error!=="interrupted"&&e.error!=="canceled"&&meu===tk.current) setTocando(false); };
+      setTimeout(()=>{ if(meu===tk.current){ try{ window.speechSynthesis.speak(u); }catch(e){} } },60); };
+      try{ window.speechSynthesis.cancel(); }catch(e){} falar(0); });
+    try{ window.__funil&&window.__funil("ouvir_correcao"); }catch(e){} };
+  return <button type="button" className="btn ghost sm" style={{float:"right",marginLeft:8,padding:"3px 10px",fontSize:12}} onClick={tocando?parar:tocar}>{tocando?"⏹ Parar":"▶ Ouvir"}</button>;
+}
 function registrarSeq(ok){ try{ window.__SEQ_ACERTOS = ok ? (window.__SEQ_ACERTOS||0)+1 : 0; }catch(e){} }
 
 function CadernoErros({store}){
@@ -6526,6 +6600,9 @@ function QuestionCard({q,onResp,indice,total,selInicial}){
   const [sel,setSel]=useState(ini);useEffect(()=>setSel((selInicial==null)?null:selInicial),[q.id,selInicial]);const L=["A","B","C","D","E"];
   const analise=useMemo(()=>q.anulada?null:analiseDoComentario(q),[q.id,q.coment]);
   const [modo,setModo]=useState(lerModoComent);
+  const [tom,setTom]=useState(lerTom);
+  const pctAlt=usePctAlternativas(q.id,sel!==null&&!q.anulada);
+  const frase=q.anulada?"Questão anulada. ":(sel===q.correta?vozAcerto(q.id+":"+sel,tom):vozErro(q.id+":"+sel,tom));
   const textoCorreta=analise&&q.correta>=0?(analise.por[L[q.correta]]||""):"";
   return <div className="card">
     <div className="row" style={{justifyContent:"space-between",marginBottom:10}}>
@@ -6535,9 +6612,10 @@ function QuestionCard({q,onResp,indice,total,selInicial}){
     <ImgQuestao src={q.imagem}/>
     {q.anulada&&<div style={{display:"inline-block",fontSize:12,fontWeight:600,color:"var(--warn)",border:"1px solid var(--warn)",borderRadius:6,padding:"2px 8px",marginBottom:8}}>⚠️ ANULADA pelo INEP — não pontua</div>}
     {q.alts.map((a,i)=>{let c="alt";if(sel!==null){if(q.anulada)c+=" dim";else if(i===q.correta)c+=" correct";else if(i===sel)c+=" wrong";else c+=" dim";}
-      return <button key={i} className={c} disabled={sel!==null} onClick={()=>{const ok=q.anulada?true:(i===q.correta);registrarSeq(ok);setSel(i);onResp(q,ok,i);}}><b style={{opacity:.7,marginRight:8}}>{L[i]}</b>{a}</button>;})}
+      return <button key={i} className={c} disabled={sel!==null} onClick={()=>{const ok=q.anulada?true:(i===q.correta);registrarSeq(ok);try{ (window.__ULT_ALT=window.__ULT_ALT||{})[q.id]=i; }catch(e){} setSel(i);onResp(q,ok,i);}}><b style={{opacity:.7,marginRight:8}}>{L[i]}</b>{a}{sel!==null&&pctAlt&&<span style={{float:"right",marginLeft:8,fontSize:12.5,fontWeight:700,opacity:.85}}>{pctAlt.pct[i]||0}%</span>}</button>;})}
+    {sel!==null&&pctAlt&&<div className="muted" style={{fontSize:11.5,textAlign:"center",margin:"2px 0 6px"}}>Quanto dos alunos do app marcou cada alternativa ({pctAlt.n} respostas).</div>}
     {sel!==null&&!q.anulada&&<SeletorModoComent modo={modo} setModo={setModo}/>}
-    {sel!==null&&<div className="comment"><b style={{color:q.anulada?"var(--warn)":(sel===q.correta?"var(--acc)":"var(--bad)")}}>{q.anulada?"Questão anulada. ":(sel===q.correta?vozAcerto(q.id+":"+sel):vozErro(q.id+":"+sel))}</b>{
+    {sel!==null&&<div className="comment"><OuvirCorrecao frase={frase} q={q}/><b style={{color:q.anulada?"var(--warn)":(sel===q.correta?"var(--acc)":"var(--bad)")}}>{frase}</b>{
       analise&&modo==="correta" ? <>{analise.intro&&<TextoComentario t={analise.intro}/>}{textoCorreta&&<div style={{marginTop:analise.intro?8:0}}><b style={{color:"var(--acc)"}}>Por que a {L[q.correta]} está correta: </b><TextoComentario t={textoCorreta.replace(/^(CORRETA|É a alternativa correta)\s*[.:—–-]?\s*/i,"")}/></div>}{analise.cauda&&<div style={{marginTop:8}}><TextoComentario t={analise.cauda}/></div>}</>
       : analise ? <>{analise.intro&&<TextoComentario t={analise.intro}/>}{analise.cauda&&<div style={{marginTop:8}}><TextoComentario t={analise.cauda}/></div>}{!analise.intro&&!analise.cauda&&<span className="muted">Veja a análise de cada alternativa abaixo.</span>}</>
       : (q.coment && String(q.coment).trim())
@@ -6548,6 +6626,7 @@ function QuestionCard({q,onResp,indice,total,selInicial}){
             Comentário em preparação.{q.anulada?"":(q.correta>=0&&L[q.correta])?<> A resposta correta é a <b style={{color:"var(--acc)",fontStyle:"normal"}}>{L[q.correta]}</b>.</>:null} Use o <b style={{fontStyle:"normal"}}>Perguntar sobre esta questão</b> aqui embaixo para o raciocínio completo.
           </span>
     }</div>}
+    {sel!==null&&!q.anulada&&<SeletorTom tom={tom} setTom={setTom}/>}
     {sel!==null&&modo==="todas"&&<AnaliseAlternativas q={q} sel={sel} pronta={analise?analise.por:null}/>}
     {sel!==null&&<StatsQuestao q={q}/>}
     {sel!==null&&!q.anulada&&sel!==q.correta&&<MotivoErro q={q}/>}
@@ -9292,7 +9371,7 @@ function OSCEEstacao({caso, onVoltar}){
 /* =================== PRATICAR (hub: treinar + simulado + foto) =================== */
 function Praticar(props){
   const [modo,setModo]=useState("treinar");
-  const sub=[["treinar","Questões"],["marcadas","⭐ Marcadas"],["simulado","Simulado"],["enamed","Simulado ENAMED"],["raiox","🔎 Raio-X da banca"],["resolver","Resolver por foto"]];
+  const sub=[["treinar","Questões"],["marcadas","⭐ Marcadas"],["semana","🏆 Simulado da semana"],["simulado","Simulado"],["enamed","Simulado ENAMED"],["raiox","🔎 Raio-X da banca"],["resolver","Resolver por foto"]];
   return <div>
     <div className="card" style={{marginBottom:14,background:"var(--panel2)"}}>
       <div className="row" style={{justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
@@ -9311,6 +9390,7 @@ function Praticar(props){
     {modo==="marcadas" && <Marcadas pool={props.pool}/>}
     {modo==="simulado" && (props.acesso ? <Simulado pool={props.pool} registrar={props.registrar} isPro={props.acesso}/> : <TravaFree titulo="Simulado é PRO" texto="Monte provas no formato oficial (20 por área) com nota e correção comentada." onAssinar={props.onAssinar}/>)}
     {modo==="enamed" && <SimuladoEnamed pool={props.pool} registrar={props.registrar}/>}
+    {modo==="semana" && (props.acesso ? <SimuladoSemana registrar={props.registrar}/> : <TravaFree titulo="Simulado da semana é PRO" texto="30 questões de provas oficiais, iguais para todos os alunos, com ranking semanal." onAssinar={props.onAssinar}/>)}
     {modo==="raiox" && <RaioXBanca pool={props.acesso?(window.__ALLQ||props.pool):props.pool}/>}
     {modo==="resolver" && <Resolver isPro={props.isPro} onAssinar={props.onAssinar}/>}
   </div>;
@@ -9626,7 +9706,7 @@ function Simulado({pool,registrar,isPro}){
   const [naHora,setNaHora]=useState(false); // gabarito na hora (modo estudo)
   const alvo=isPro?4:2; // por área; PRO monta simulado maior
   const montar=()=>{setFim(false);let sel=[];AREAS.forEach(a=>{const p=pool.filter(q=>q.area===a.k).sort(()=>Math.random()-0.5);sel=sel.concat(p.slice(0,alvo));});setProva(sel.sort(()=>Math.random()-0.5));setResp({});setFim(false);setRun(true);};
-  const finalizar=()=>{const faltam=prova.filter(q=>resp[q.id]===undefined).length;if(faltam>0&&!confirm("Ainda há "+faltam+" questões sem resposta, e elas contam como erro. Finalizar mesmo assim?"))return;prova.forEach(q=>{if(resp[q.id]!==undefined)registrar(q,acertouQ(q,resp[q.id]));});setFim(true);};
+  const finalizar=()=>{const faltam=prova.filter(q=>resp[q.id]===undefined).length;if(faltam>0&&!confirm("Ainda há "+faltam+" questões sem resposta, e elas contam como erro. Finalizar mesmo assim?"))return;prova.forEach(q=>{if(resp[q.id]!==undefined)registrar(q,acertouQ(q,resp[q.id]),resp[q.id]);});setFim(true);};
   if(!run)return <div className="card"><h3 style={{fontSize:17,marginBottom:8}}>Simulado no formato oficial</h3>
     <div className="muted" style={{fontSize:14,marginBottom:14,lineHeight:1.6}}>Respeita a proporção de 20/área (escalada ao banco). {isPro?"":"No plano free o simulado é reduzido — o completo é PRO."}</div>
     <button className="btn" onClick={montar}>Gerar simulado</button></div>;
@@ -9736,7 +9816,72 @@ function SimuladoEnamed({pool, registrar}){
   </div>;
 }
 
-function RunnerEnamed({prova, gabModo:gabInicial, registrar, onVoltar}){
+/* =================== SIMULADO DA SEMANA (ranking) ===================
+   30 questões de provas oficiais, iguais para todos de segunda a domingo (escolhidas no servidor).
+   Vale para o ranking só a 1ª tentativa, corrigida no servidor. Nome no ranking só se o aluno quiser. */
+const SEM_PUB_KEY="preceptor_semana_publico", SEM_APEL_KEY="preceptor_semana_apelido";
+function fmtSeg(s){ s=+s||0; if(s<60) return "<1 min"; const h=Math.floor(s/3600),m=Math.floor(s%3600/60); return h?h+"h"+String(m).padStart(2,"0"):m+" min"; }
+function SimuladoSemana({registrar}){
+  const [ids,setIds]=useState(null); const [rank,setRank]=useState(null); const [erro,setErro]=useState("");
+  const [rodando,setRodando]=useState(false); const [enviado,setEnviado]=useState(null);
+  const [publico,setPublico]=useState(()=>{ try{ return localStorage.getItem(SEM_PUB_KEY)==="1"; }catch(e){ return false; } });
+  const [apelido,setApelido]=useState(()=>{ try{ return localStorage.getItem(SEM_APEL_KEY)||""; }catch(e){ return ""; } });
+  const carregarRank=()=>sb.rpc("ranking_simulado_semana").then(({data,error})=>{ if(!error) setRank(data||[]); },()=>{});
+  useEffect(()=>{ let vivo=true;
+    sb.rpc("simulado_semana_ids").then(({data,error})=>{ if(!vivo) return; if(error){ setErro("Não consegui carregar o simulado da semana. Tente de novo em instantes."); return; } setIds((data||[]).map(x=>x.id)); },()=>vivo&&setErro("Sem conexão para carregar o simulado da semana."));
+    carregarRank();
+    if(!apelido){ try{ sb.auth.getSession().then(({data})=>{ const m=data&&data.session&&data.session.user&&data.session.user.user_metadata; const n=m&&(m.nome||m.name||m.full_name); if(vivo&&n) setApelido(String(n).trim().split(/\s+/).slice(0,2).join(" ")); }); }catch(e){} }
+    try{ window.__funil&&window.__funil("semana_abriu"); }catch(e){}
+    return ()=>{ vivo=false; }; },[]);
+  const qs=useMemo(()=>{ if(!ids) return []; const por={}; (window.__ALLQ||[]).forEach(q=>{ if(q&&q.id) por[q.id]=q; }); return ids.map(id=>por[id]).filter(Boolean); },[ids]);
+  const meu=(rank||[]).find(r=>r.eu); const participantes=(rank&&rank[0]&&+rank[0].participantes)||0;
+  const guardarPref=(p,a)=>{ try{ localStorage.setItem(SEM_PUB_KEY,p?"1":"0"); localStorage.setItem(SEM_APEL_KEY,a||""); }catch(e){} };
+  const mudarVisib=async(p)=>{ setPublico(p); guardarPref(p,apelido); if(meu){ try{ await sb.rpc("visibilidade_simulado_semana",{p_publico:p,p_apelido:apelido}); carregarRank(); }catch(e){} } };
+  const aoFinalizar=async(resp,seg)=>{ guardarPref(publico,apelido);
+    try{ const {data,error}=await sb.rpc("enviar_simulado_semana",{p_resp:resp,p_segundos:Math.round(seg||0),p_publico:publico,p_apelido:apelido});
+      if(error) throw error; setEnviado(data); try{ window.__funil&&window.__funil("semana_enviou",data&&data.repetido?"repetido":String(data&&data.acertos)); }catch(e){} carregarRank(); }
+    catch(e){ setEnviado({erro:"Não consegui enviar seu resultado para o ranking (sem conexão?). Sua correção aparece abaixo normalmente."}); } };
+  const semana=(()=>{ const d=new Date(); const dia=(d.getDay()+6)%7; const seg=new Date(d); seg.setDate(d.getDate()-dia); const dom=new Date(seg); dom.setDate(seg.getDate()+6);
+    const f=x=>String(x.getDate()).padStart(2,"0")+"/"+String(x.getMonth()+1).padStart(2,"0"); return f(seg)+" a "+f(dom); })();
+  if(rodando) return <div>
+    {enviado&&<div className="card" style={{marginBottom:12,borderColor:enviado.erro?"var(--warn)":"var(--gold)"}}>
+      {enviado.erro?<span style={{color:"var(--warn)"}}>⚠️ {enviado.erro}</span>
+       :enviado.repetido?<span>Treino registrado. Para o ranking vale a sua 1ª tentativa da semana: <b>{enviado.acertos}/{enviado.total}</b>.</span>
+       :<span>🏆 Resultado enviado ao ranking: <b>{enviado.acertos}/{enviado.total}</b>{meu?<> · você está em <b>{meu.posicao}º</b> de {participantes}</>:null}.</span>}
+      <div style={{marginTop:8}}><button className="btn sm" onClick={()=>{ setRodando(false); irAoTopo(); }}>Ver o ranking</button></div></div>}
+    <RunnerEnamed prova={{nome:"Simulado da semana · "+semana, qs}} gabModo="fim" travarGab etiqueta="🏆 SIMULADO DA SEMANA" registrar={registrar} onFinalizar={aoFinalizar} onVoltar={()=>{ setRodando(false); setEnviado(null); }}/>
+  </div>;
+  return <div>
+    <div className="card" style={{marginBottom:14,borderColor:"var(--gold)"}}>
+      <div className="tag" style={{color:"var(--gold)"}}>🏆 SIMULADO DA SEMANA · {semana}</div>
+      <h3 style={{fontSize:18,margin:"6px 0"}}>A mesma prova para todos os alunos</h3>
+      <div className="muted" style={{fontSize:13.5,lineHeight:1.6}}>30 questões de provas oficiais (6 por área), cronometradas, gabarito só no fim. Vale para o ranking a sua 1ª tentativa; desempate pelo menor tempo. Toda segunda-feira sai um simulado novo e o ranking recomeça.</div>
+      {erro&&<div style={{color:"var(--warn)",fontSize:13,marginTop:10}}>⚠️ {erro}</div>}
+      {meu?<div className="block" style={{marginTop:12}}>Você já fez o desta semana: <b>{meu.acertos}/{meu.total}</b> em {fmtSeg(meu.segundos)} · <b>{meu.posicao}º</b> de {participantes}.</div>:null}
+      <div style={{marginTop:12}}>
+        <label className="row" style={{gap:8,alignItems:"center",fontSize:14,cursor:"pointer"}}>
+          <input type="checkbox" checked={publico} onChange={e=>mudarVisib(e.target.checked)} style={{width:18,height:18,flex:"none",margin:0}}/>
+          <span>Mostrar meu nome no ranking</span></label>
+        {publico&&<input value={apelido} maxLength={30} onChange={e=>setApelido(e.target.value)} onBlur={()=>{ guardarPref(publico,apelido); if(meu) mudarVisib(true); }} placeholder="Como quer aparecer"
+          style={{width:"100%",marginTop:8,padding:"10px 12px",borderRadius:9,border:"1px solid var(--line)",background:"var(--bg)",color:"var(--ink)",fontSize:14}}/>}
+        <div className="muted" style={{fontSize:12,marginTop:6}}>{publico?"Os outros alunos vão ver esse nome e a sua nota.":"Você aparece como \"Anônimo\" para os outros; só você vê a sua linha."}</div>
+      </div>
+      <button className="btn" style={{width:"100%",marginTop:14}} disabled={!qs.length} onClick={()=>{ setEnviado(null); setRodando(true); irAoTopo(); try{ window.__funil&&window.__funil("semana_comecou",meu?"refazer":"1a"); }catch(e){} }}>
+        {!ids&&!erro?"Carregando…":meu?"Refazer para treinar (não muda a nota)":"Começar o simulado da semana"}</button>
+    </div>
+    <div className="card">
+      <div className="row" style={{justifyContent:"space-between",alignItems:"center",marginBottom:8}}><b style={{fontSize:16}}>Ranking da semana</b><span className="muted" style={{fontSize:12}}>{participantes} participante{participantes===1?"":"s"}</span></div>
+      {!rank?<div className="muted" style={{fontSize:13}}>Carregando…</div>
+       :!rank.length?<div className="muted" style={{fontSize:13}}>Ninguém fez o desta semana ainda. Seja o primeiro do ranking.</div>
+       :rank.map((r,i)=><div key={i} className="row" style={{gap:10,alignItems:"center",padding:"8px 6px",borderTop:i?"1px solid var(--line)":"none",background:r.eu?"rgba(230,180,80,.10)":"transparent",borderRadius:r.eu?8:0}}>
+          <b style={{width:34,textAlign:"right",color:+r.posicao<=3?"var(--gold)":"var(--muted)"}}>{+r.posicao<=3?["🥇","🥈","🥉"][+r.posicao-1]:r.posicao+"º"}</b>
+          <span style={{flex:1,fontWeight:r.eu?700:500}}>{r.nome}{r.eu?" (você)":""}</span>
+          <span style={{fontFamily:"var(--mono)",fontSize:13}}>{r.acertos}/{r.total}</span>
+          <span className="muted" style={{fontSize:12,width:56,textAlign:"right"}}>{fmtSeg(r.segundos)}</span></div>)}
+    </div>
+  </div>;
+}
+function RunnerEnamed({prova, gabModo:gabInicial, registrar, onVoltar, travarGab, onFinalizar, etiqueta}){
   const qs = prova.qs;
   /* o aluno pode ligar/desligar o gabarito na hora durante a prova */
   const [gabModo,setGabModo]=useState(gabInicial||"fim");
@@ -9786,7 +9931,8 @@ function RunnerEnamed({prova, gabModo:gabInicial, registrar, onVoltar}){
   const finalizar=()=>{
     const faltam=qs.length-Object.keys(resp).length;
     if(faltam>0 && !confirm("Ainda há "+faltam+" questões sem resposta, e elas contam como erro. Finalizar e corrigir mesmo assim?")) return;
-    qs.forEach(q=>{ if(resp[q.id]!==undefined && registrar) registrar(q, acertouQ(q,resp[q.id])); });
+    qs.forEach(q=>{ if(resp[q.id]!==undefined && registrar) registrar(q, acertouQ(q,resp[q.id]), resp[q.id]); });
+    try{ onFinalizar&&onFinalizar(resp,segAgora()); }catch(e){}
     estRef.current={...estRef.current,fim:true}; setAcum(segAgora()); setRodando(false); setFim(true); try{ PLS.del(chaveSim); }catch(e){} irAoTopo();
   };
 
@@ -9814,10 +9960,10 @@ function RunnerEnamed({prova, gabModo:gabInicial, registrar, onVoltar}){
     {!fim && !rodando && <div className="block b-pega" style={{marginBottom:12}}>Prova pausada — o cronômetro está parado e as alternativas ficam travadas até você retomar.</div>}
 
     <div style={{marginBottom:10}}>
-      <div className="tag" style={{color:"var(--acc)"}}>ENAMED</div>
+      <div className="tag" style={{color:"var(--acc)"}}>{etiqueta||"ENAMED"}</div>
       <h2 style={{fontSize:22,marginTop:4}}>{prova.nome}</h2>
     </div>
-    {!fim && <div className="card" style={{marginBottom:12,padding:12}}>
+    {!fim && !travarGab && <div className="card" style={{marginBottom:12,padding:12}}>
       <div className="row" style={{gap:8,flexWrap:"wrap",alignItems:"center"}}>
         <span className="muted" style={{fontSize:13}}>Gabarito:</span>
         <button className={"btn sm "+(gabModo==="imediato"?"":"ghost")} onClick={()=>setGabModo("imediato")}>Na hora</button>
