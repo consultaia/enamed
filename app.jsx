@@ -3646,7 +3646,7 @@ function Shell({session}){
             if(!ok) alert("Ainda não encontrei seu pagamento. Se acabou de pagar, espere 1 minuto e toque de novo — ou fale com o suporte aqui embaixo."); }}>Já paguei — conferir</button>
         </div>
         {antesCorte&&!fundador&&<div style={{fontSize:12.5,marginTop:10}}><b style={{color:"var(--gold)"}}>🏅 Preço fundador:</b> assinando até <b>{dataCorteTxt}</b>, você renova sempre por {precoTxt}.</div>}
-        <div className="muted" style={{fontSize:12,marginTop:8}}>Pix, liberação na hora, sem renovação automática.</div>
+        <div className="muted" style={{fontSize:12,marginTop:8}}>{(antesCorte||fundador)?"Pix, liberação na hora, sem renovação automática.":"Pix, boleto ou cartão em até 12x, liberação automática, sem renovação automática."}</div>
       </div>
       <div style={{marginTop:18}}>
         <div className="tag" style={{color:"var(--muted)",marginBottom:8}}>💬 FALE COM O SUPORTE</div>
@@ -10828,6 +10828,19 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
   const valorAnual=((window.PRECO_CFG||{}).VALOR_ANUAL)||149.9;
   const mesesPix=((window.__PRECO||{}).meses)||7;
   const anualTxt="R$ "+valorAnual.toFixed(2).replace(".",",");
+  /* Quem não é fundador compra pela Hotmart (cupom da turma, cartão parcelado, afiliados). Fundador segue no Pix com o preço dele. */
+  const PRx=window.__PRECO||{};
+  const viaHotmart=!(PRx.fundador||PRx.antesCorte);
+  const HM_CHECKOUT="https://pay.hotmart.com/J108937030S";
+  const HM_OFERTA={semestral:"mfhyln6q",anual:"869k0lrs"};
+  const irHotmart=(plano)=>{
+    const url=HM_CHECKOUT+"?off="+HM_OFERTA[plano]+(email?"&email="+encodeURIComponent(email):"");
+    try{ window.__funil&&window.__funil("assinar_hotmart",plano); }catch(e){}
+    window.open(url,"_blank","noopener");
+    setEtapa("aguardando");
+    if(pollRef.current) clearInterval(pollRef.current);
+    pollRef.current=setInterval(async()=>{const ok=await onVerificar();if(ok){clearInterval(pollRef.current);setEtapa("sucesso");}},8000);
+  };
   /* Assinatura mensal com o cartão digitado aqui (formulário seguro do Mercado Pago): não exige conta MP */
   const brickRef=React.useRef(null);
   const valorMensal=((window.PRECO_CFG||{}).VALOR_MENSAL)||19.9;
@@ -10901,29 +10914,33 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
 
       {etapa==="plano" && <div>
         {venceu && <div className="card" style={{marginBottom:12,borderColor:"var(--gold)",background:"rgba(230,180,80,.08)"}}><b style={{color:"var(--gold)"}}>Sua assinatura venceu.</b> Isto é uma renovação, não uma cobrança nova — seu histórico e progresso continuam salvos.</div>}
-        <div className="muted" style={{fontSize:14,marginBottom:14}}>Escolha: Pix à vista por {mesesPix} ou 12 meses, ou mensal no cartão. Acesso liberado automaticamente após a confirmação.</div>
+        <div className="muted" style={{fontSize:14,marginBottom:14}}>{viaHotmart?"Escolha: 7 ou 12 meses (Pix, boleto ou cartão em até 12x), ou mensal no cartão. Use o mesmo e-mail da sua conta: o acesso é liberado automaticamente após a confirmação.":"Escolha: Pix à vista por "+mesesPix+" ou 12 meses, ou mensal no cartão. Acesso liberado automaticamente após a confirmação."}</div>
         <CodigoFaculdade onOk={async()=>{ try{ await onVerificar(); }catch(e){} try{ window.__CARREGAR_GUARDADOS&&window.__CARREGAR_GUARDADOS(); }catch(e){} onClose(); }}/>
 
-        <div style={{marginBottom:12}}>
+        {!viaHotmart && <div style={{marginBottom:12}}>
           <label style={{fontSize:12,color:"var(--muted)",display:"block",marginBottom:4}}>CPF (obrigatório para o Pix)</label>
           <input value={cpf} onChange={e=>setCpf(e.target.value)} inputMode="numeric" placeholder="000.000.000-00" maxLength={14}
             style={{width:"100%",padding:"11px 13px",borderRadius:9,border:"1px solid var(--line)",background:"var(--bg)",color:"var(--ink)",fontSize:15}} />
           {cpf && cpfLimpo.length!==11 && <div style={{fontSize:11.5,color:"var(--bad,#ff6b6b)",marginTop:4}}>O CPF deve ter 11 dígitos.</div>}
           {msg && etapa==="plano" && <div style={{fontSize:12.5,color:"var(--bad,#ff6b6b)",marginTop:6}}>{msg}</div>}
-        </div>
+        </div>}
         <div className="card" style={{background:"var(--flip)",color:"var(--flipink)",border:"1px solid var(--gold)",marginBottom:12,position:"relative"}}>
           <b style={{fontSize:16}}>Acesso completo — {mesesPix===7?"6 meses + 1 de bônus":mesesPix+" meses"}</b>{mesesPix===7&&<span className="pill" style={{marginLeft:8,color:"var(--gold)",borderColor:"var(--gold)",fontSize:11.5,verticalAlign:"middle"}}>🎁 +1 mês grátis</span>}
           <div style={{fontSize:28,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{((window.__PRECO||{}).txt||"R$ 49,90")}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
           <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>Tudo liberado por {mesesPix===7?"7 meses (6 + 1 de bônus)":mesesPix+" meses"}: {CURRICULO.length} assuntos, 17 mil+ questões, simulados, aula adaptativa e correção por IA. Sem mensalidade, sem renovação automática.</div>
           <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"Menos de R$ "+Math.ceil((((window.__PRECO||{}).valor)||49.9)/mesesPix)+" por mês para organizar sua reta final."}</div>
-          <button className="btn" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("semestral")}>Pagar {((window.__PRECO||{}).txt||"R$ 49,90")} no Pix</button>
+          {viaHotmart
+            ? <button className="btn" style={{width:"100%"}} onClick={()=>irHotmart("semestral")}>Comprar por {((window.__PRECO||{}).txt||"R$ 179,80")}</button>
+            : <button className="btn" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("semestral")}>Pagar {((window.__PRECO||{}).txt||"R$ 49,90")} no Pix</button>}
         </div>
         <div className="card" style={{marginBottom:12}}>
           <b style={{fontSize:16}}>Acesso completo — 12 meses</b>
           <div style={{fontSize:26,fontWeight:800,letterSpacing:"-.02em",margin:"4px 0 0"}}>{anualTxt}<span style={{fontSize:13,fontWeight:600,color:"var(--muted)"}}> pagamento único</span></div>
           <div className="muted" style={{fontSize:13,margin:"2px 0 6px"}}>O mesmo acesso completo por 1 ano inteiro. Sem mensalidade, sem renovação automática.</div>
           <div style={{fontSize:12,color:"var(--acc)",marginBottom:12}}>{"R$ "+(valorAnual/12).toFixed(2).replace(".",",")+" por mês, o menor valor mensal do Preceptor."}</div>
-          <button className="btn ghost" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("anual")}>Pagar {anualTxt} no Pix</button>
+          {viaHotmart
+            ? <button className="btn ghost" style={{width:"100%"}} onClick={()=>irHotmart("anual")}>Comprar por {anualTxt}</button>
+            : <button className="btn ghost" style={{width:"100%",opacity:cpfLimpo.length===11?1:.6}} onClick={()=>criar("anual")}>Pagar {anualTxt} no Pix</button>}
         </div>
         <div className="card" style={{marginBottom:4}}>
           <b style={{fontSize:16}}>Mensal no cartão</b>
@@ -10942,7 +10959,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
           <span className="link" style={{fontSize:12}} onClick={assinarMensal}>Prefiro pagar na página do Mercado Pago (com conta)</span>
         </div>
       </div>}
-      {etapa==="aguardando" && <div className="muted" style={{padding:"20px 0",textAlign:"center"}}>Assinatura enviada. Aguardando a confirmação do Mercado Pago...<div style={{marginTop:10}}><button className="btn sm" onClick={verificarAgora}>Verificar agora</button></div></div>}
+      {etapa==="aguardando" && <div className="muted" style={{padding:"20px 0",textAlign:"center"}}>{viaHotmart?"Termine o pagamento na aba que abriu. Aguardando a confirmação...":"Assinatura enviada. Aguardando a confirmação do Mercado Pago..."}<div style={{marginTop:10}}><button className="btn sm" onClick={verificarAgora}>Verificar agora</button></div></div>}
 
       {etapa==="pix" && pix && <div style={{textAlign:"center"}}>
         <div className="muted" style={{fontSize:13,marginBottom:10}}>Escaneie o QR ou use o copia-e-cola. A liberação é automática.</div>
@@ -10968,7 +10985,7 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
         </div>
         {msg && <div className="muted" style={{fontSize:11.5,marginBottom:12}}>Resposta do Mercado Pago: {msg}</div>}
         <div style={{display:"flex",flexDirection:"column",gap:8}}>
-          <button className="btn" onClick={()=>{ setRecusaCartao(false); setMsg(""); setEtapa("plano"); }}>Pagar no Pix: {mesesPix} meses por {((window.__PRECO||{}).txt||"R$ 49,90")}</button>
+          <button className="btn" onClick={()=>{ setRecusaCartao(false); setMsg(""); if(viaHotmart) irHotmart("semestral"); else setEtapa("plano"); }}>{viaHotmart?"Comprar "+mesesPix+" meses por "+((window.__PRECO||{}).txt||"R$ 179,80")+" (Pix, boleto ou cartão parcelado)":"Pagar no Pix: "+mesesPix+" meses por "+((window.__PRECO||{}).txt||"R$ 49,90")}</button>
           <button className="btn ghost" onClick={abrirCartao}>Tentar com outro cartão</button>
         </div>
       </div>}
