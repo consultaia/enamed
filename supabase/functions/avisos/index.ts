@@ -1,5 +1,6 @@
-// Edge Function "avisos": manda as notificações de recuperação (teste acabando,
-// teste acabou, pagamento não concluído). Chamada de hora em hora pelo pg_cron.
+// Edge Function "avisos": manda as notificações de recuperação (diagnóstico
+// pendente, teste acabando, teste acabou, pagamento não concluído).
+// Chamada de hora em hora pelo pg_cron.
 // GET  -> devolve a chave pública VAPID (o app usa para inscrever o aparelho).
 // POST -> com o cabeçalho x-cron correto, envia os avisos pendentes.
 // Deploy com verify_jwt = false: a proteção é o segredo do agendador, guardado
@@ -18,7 +19,11 @@ const CORS = {
 const MSG: Record<string, { titulo: string; corpo: string }> = {
   teste_acabando: {
     titulo: "Seu teste grátis acaba em poucas horas",
-    corpo: "Assinando ainda no teste você leva 7 meses pelo preço de 6, e seu progresso continua de onde está.",
+    corpo: "Assine e continue de onde parou: 7 meses (6 + 1 de bônus), em até 12x. Seu progresso fica salvo.",
+  },
+  diagnostico_pendente: {
+    titulo: "Seu diagnóstico está esperando",
+    corpo: "10 questões de provas reais e você descobre suas 3 áreas mais fracas. O teste grátis de 24 h só começa na primeira resposta.",
   },
   checkout_abandonado: {
     titulo: "Ficou alguma dúvida no pagamento?",
@@ -29,6 +34,14 @@ const MSG: Record<string, { titulo: string; corpo: string }> = {
     corpo: "Questões respondidas, caderno de erros e revisões ficam salvos. Volte quando quiser para continuar.",
   },
 };
+
+/** "No diagnóstico você acertou 60%. Para reforçar: Pediatria, GO e Cirurgia. ..." */
+export function textoComDiagnostico(d: { acerto_pct: number; areas_fracas: string[] }) {
+  const a = (d.areas_fracas || []).filter(Boolean).slice(0, 3);
+  const lista = a.length > 1 ? a.slice(0, -1).join(", ") + " e " + a[a.length - 1] : (a[0] || "");
+  return `No diagnóstico você acertou ${d.acerto_pct}%.` + (lista ? ` Para reforçar: ${lista}.` : "") +
+    " Assine e continue treinando de onde parou: 7 meses em até 12x.";
+}
 
 async function rest(path: string, init: RequestInit = {}) {
   const r = await fetch(`${URL_SB}/rest/v1/${path}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
@@ -68,11 +81,24 @@ Deno.serve(async (req) => {
     const pend: { user_id: string; tipo: string; endpoint: string; p256dh: string; auth: string }[] =
       await rest("rpc/avisos_pendentes", { method: "POST", body: "{}" });
 
+    // resultado do diagnóstico de quem está com o teste acabando (personaliza o aviso)
+    const diags = new Map<string, { acerto_pct: number; areas_fracas: string[] }>();
+    const idsAcabando = [...new Set(pend.filter((p) => p.tipo === "teste_acabando").map((p) => p.user_id))];
+    if (idsAcabando.length) {
+      try {
+        const linhasDiag: { user_id: string; acerto_pct: number; areas_fracas: string[] }[] =
+          await rest(`diagnostico_inicial?select=user_id,acerto_pct,areas_fracas&user_id=in.(${idsAcabando.join(",")})`);
+        for (const d of linhasDiag || []) diags.set(d.user_id, d);
+      } catch (_e) { /* sem diagnóstico: vai a mensagem padrão */ }
+    }
+
     const porUsuario = new Map<string, { tipo: string; ok: number }>();
     const resultado: Record<string, number> = {};
     for (const p of pend) {
-      const m = MSG[p.tipo];
+      let m = MSG[p.tipo];
       if (!m) continue;
+      const d = p.tipo === "teste_acabando" ? diags.get(p.user_id) : undefined;
+      if (d) m = { titulo: m.titulo, corpo: textoComDiagnostico(d) };
       const payload = JSON.stringify({ ...m, url: `/?app&origem=aviso_${p.tipo}`, tag: p.tipo });
       let st = 0;
       try { st = await enviarPush(p, payload, vapid); } catch (_e) { st = -1; }

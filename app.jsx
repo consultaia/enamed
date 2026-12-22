@@ -3506,11 +3506,31 @@ function Shell({session}){
   const [novatoFixo,setNovatoFixo]=useState(false);
   useEffect(()=>{ if(modoNovatoBase) setNovatoFixo(true); },[modoNovatoBase]);
   const modoNovato = (modoNovatoBase || novatoFixo) && !verTudo;
-  const primeiras5 = ()=>{ const areas=["CM","CIR","GO","PED","MFC"], usadas=new Set(), out=[];
-    const base=(window.ENAMED_OFICIAL||[]).filter(q=>q&&typeof q.correta==="number"&&q.correta>=0&&!q.imagem&&String(q.enun||"").length<700);
-    areas.forEach(a=>{ const c=base.filter(q=>q.area===a&&!usadas.has(q.id)); if(c.length){ const q=c[Math.floor(Math.random()*c.length)]; usadas.add(q.id); out.push(q); } });
-    base.forEach(q=>{ if(out.length<5&&!usadas.has(q.id)){ usadas.add(q.id); out.push(q); } });
-    return out; };
+  /* diagnóstico de boas-vindas: 10 questões variadas (2 de cada grande área), sem imagem e de enunciado curto */
+  const diag10 = ()=>{ const areas=["CM","CIR","GO","PED","MFC"], usadas=new Set(), out=[];
+    const serve=q=>q&&typeof q.correta==="number"&&q.correta>=0&&Array.isArray(q.alts)&&q.alts.length>=4&&!q.imagem&&String(q.enun||"").length<700;
+    const oficial=(window.ENAMED_OFICIAL||[]).filter(serve);
+    const base=oficial.length>=10?oficial:(questoes||[]).filter(serve);
+    for(let r=0;r<2;r++) areas.forEach(a=>{ const c=base.filter(q=>q.area===a&&!usadas.has(q.id)); if(c.length){ const q=c[Math.floor(Math.random()*c.length)]; usadas.add(q.id); out.push(q); } });
+    const resto=base.filter(q=>!usadas.has(q.id)).sort(()=>Math.random()-0.5);
+    while(out.length<10&&resto.length){ const q=resto.pop(); usadas.add(q.id); out.push(q); }
+    return out.sort(()=>Math.random()-0.5); };
+  const [diagMiniQs,setDiagMiniQs]=useState(null);
+  const [diag10Res,setDiag10Res]=useState(()=>{ try{ return JSON.parse(localStorage.getItem("preceptor_diag10")||"null"); }catch(e){ return null; } });
+  /* resultado salvo no banco: aparece em qualquer aparelho e personaliza o aviso de fim de teste */
+  useEffect(()=>{ if(!uid||diag10Res) return; try{ sb.from("diagnostico_inicial").select("acerto_pct,acertos,total,areas_fracas,feito_em").eq("user_id",uid).maybeSingle().then(r=>{
+      const d=r&&r.data; if(d) setDiag10Res({pct:d.acerto_pct,acertos:d.acertos,total:d.total,fracas:d.areas_fracas||[],em:d.feito_em}); },()=>{}); }catch(e){} },[uid]);
+  const salvarDiag10=(res)=>{ setDiag10Res(res); try{ localStorage.setItem("preceptor_diag10",JSON.stringify(res)); }catch(e){}
+    try{ window.__funil&&window.__funil("diag10_fim",res.pct+"%"); }catch(e){}
+    try{ sb.from("diagnostico_inicial").upsert({user_id:uid,acerto_pct:res.pct,acertos:res.acertos,total:res.total,areas_fracas:res.fracas,feito_em:new Date().toISOString()}).then(()=>{},()=>{}); }catch(e){} };
+  const abrirDiag10=(origem)=>{ try{ window.__funil&&window.__funil("diag10_inicio",origem||null); }catch(e){}
+    setDiagMiniQs(diag10()); setRevisando(false); setDiag("mini"); setTab("inicio"); try{ window.scrollTo(0,0); }catch(e){} };
+  /* aviso no app: conta criada há 2 h ou mais e nenhuma questão respondida */
+  const [agora,setAgora]=useState(()=>Date.now());
+  useEffect(()=>{ const t=setInterval(()=>setAgora(Date.now()),5*60*1000); return ()=>clearInterval(t); },[]);
+  const criadaEm=session&&session.user&&session.user.created_at?new Date(session.user.created_at).getTime():null;
+  const horasSemResponder=(criadaEm&&!isPro&&trialNaoIniciado&&!loading&&(log||[]).filter(x=>x&&!String(x.id||"").startsWith("lp-")).length===0)?Math.floor((agora-criadaEm)/3600000):0;
+  const parado2h=horasSemResponder>=2;
   useEffect(()=>{ if(loading||!uid) return; let lista=null; try{ lista=JSON.parse(localStorage.getItem("preceptor_lp_quiz")||"null"); }catch(e){}
     if(!lista) return; if(!Array.isArray(lista)) lista=[lista];
     const ja=new Set((log||[]).map(x=>x&&x.id)); const feitas=[];
@@ -3532,6 +3552,17 @@ function Shell({session}){
   const valorNovoTxt="R$ "+PC.VALOR_NOVO.toFixed(2).replace(".",",");
   const diasParaVencer=(isPro&&assinatura&&assinatura.expira_em)?Math.ceil((new Date(assinatura.expira_em)-new Date())/86400000):null;
   useEffect(()=>{ try{ window.__PRECO={valor:precoValor,txt:precoTxt,fundador,antesCorte,dataCorteTxt,valorNovoTxt,meses:mesesPix}; }catch(e){} },[precoValor,fundador,antesCorte]);
+  /* quem não é fundador compra pela Hotmart (no app das lojas continua a tela de assinatura da loja) */
+  const viaHotmartApp = !(antesCorte||fundador) && !ehLoja();
+  const anualTxtApp = "R$ "+(PC.VALOR_ANUAL||299.8).toFixed(2).replace(".",",");
+  const [aguardandoHotmart,setAguardandoHotmart]=useState(false);
+  const assinarAgora=(plano)=>{ try{ window.__funil&&window.__funil("trial_acabando_cta",plano+"|h"+trialRestante+(diag10Res?"|diag":"")); }catch(e){}
+    if(!viaHotmartApp){ setShowAssinar(true); return; }
+    const off={semestral:"mfhyln6q",anual:"869k0lrs"}[plano]||"mfhyln6q";
+    const em=session&&session.user&&session.user.email;
+    try{ window.__funil&&window.__funil("assinar_hotmart",plano); }catch(e){}
+    window.open("https://pay.hotmart.com/J108937030S?off="+off+(em?"&email="+encodeURIComponent(em):""),"_blank","noopener");
+    setAguardandoHotmart(true); setShowAssinar(true); };
   const isAdmin = !!(session&&session.user&&session.user.email===ADMIN_EMAIL);
   useEffect(()=>{ try{ window.__PRO=!!isPro; window.__ACESSO=!!acesso; window.__ABRIR_ASSINAR=()=>setShowAssinar(true); window.__SET_TAB=(t)=>{ setDiag(null); setRevisando(false); setTab(t); }; window.__SET_DIAG=(m)=>{setRevisando(false);setDiag(m);setTab("trilha");irAoTopo();};
     /* reconfere a assinatura PAGA (o teste grátis não libera a IA) */
@@ -3652,7 +3683,7 @@ function Shell({session}){
         <div className="tag" style={{color:"var(--muted)",marginBottom:8}}>💬 FALE COM O SUPORTE</div>
         <Suporte uid={uid}/>
       </div>
-      {showAssinar && <Assinar uid={uid} email={session.user.email} venceu={!!primeiraPaga&&!isPro} onClose={()=>setShowAssinar(false)} onVerificar={recarregarAssinatura}/>}
+      {showAssinar && <Assinar uid={uid} email={session.user.email} venceu={!!primeiraPaga&&!isPro} aguardando={aguardandoHotmart} onClose={()=>{ setShowAssinar(false); setAguardandoHotmart(false); }} onVerificar={recarregarAssinatura}/>}
     </div>;
   }
 
@@ -3685,8 +3716,16 @@ function Shell({session}){
     {trialAtivo && trialRestante<=3 && <div className="card" style={{marginTop:16,borderColor:"var(--gold)",background:"linear-gradient(135deg,rgba(212,175,55,.14),transparent)"}}>
         {(()=>{ try{ window.__funil&&window.__funil("trial_acabando_view","h"+trialRestante,null,true); }catch(e){} return null; })()}
         {(()=>{ const min=Math.max(1,Math.round((trialFim-new Date())/60000)); const txt=min<60?min+" min":(Math.floor(min/60)+"h"+(min%60?String(min%60).padStart(2,"0"):"")); return <div className="tag" style={{color:"var(--gold)"}}>⏳ SEU TESTE ACABA EM {txt}</div>; })()}
-        <div style={{fontSize:14,lineHeight:1.55,marginTop:6}}>{log.length>0?<span>Você já respondeu <b>{log.length}</b> {log.length===1?"questão":"questões"}. </span>:null}Assine agora para não perder o ritmo: seu progresso, caderno de erros e revisões continuam exatamente de onde estão.</div>
-        <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap",alignItems:"center"}}><button className="btn sm" onClick={()=>{ try{ window.__funil&&window.__funil("trial_acabando_cta","h"+trialRestante); }catch(e){} setShowAssinar(true); }}>Continuar com acesso · {precoTxt} / 6 meses</button><span style={{fontSize:12}}><b style={{color:"var(--gold)"}}>Assinando durante o teste: 7 meses pelo preço de 6.</b> <span className="muted">Pix ou cartão, liberação na hora.</span></span></div>
+        {diag10Res ? <div style={{fontSize:14,lineHeight:1.55,marginTop:6}}>
+            No seu diagnóstico você acertou <b>{diag10Res.pct}%</b> ({diag10Res.acertos} de {diag10Res.total}).{(diag10Res.fracas||[]).length>0 && <span> Suas áreas para reforçar: <b>{listaPt(diag10Res.fracas)}</b>.</span>}
+            {log.length>diag10Res.total?<span> Depois disso você já respondeu <b>{log.length}</b> questões no total.</span>:null} Assinando, seu progresso, caderno de erros e revisões continuam exatamente de onde estão.</div>
+          : <div style={{fontSize:14,lineHeight:1.55,marginTop:6}}>{log.length>0?<span>Você já respondeu <b>{log.length}</b> {log.length===1?"questão":"questões"}. </span>:null}Assinando, seu progresso, caderno de erros e revisões continuam exatamente de onde estão.</div>}
+        <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap",alignItems:"center"}}>
+          <button className="btn sm" onClick={()=>assinarAgora("semestral")}>Assinar · {precoTxt} · {mesesPix} meses</button>
+          {viaHotmartApp && <button className="btn ghost sm" onClick={()=>assinarAgora("anual")}>Anual · {anualTxtApp}</button>}
+          <span className="muted" style={{fontSize:12}}>{viaHotmartApp?"Pix, boleto ou cartão em até 12x · garantia de 7 dias.":"Liberação na hora, sem renovação automática."}</span>
+        </div>
+        {!diag10Res && <div style={{marginTop:8}}><span className="link" style={{fontSize:13}} onClick={()=>abrirDiag10("fim_teste")}>Antes, fazer meu diagnóstico (10 questões)</span></div>}
     </div>}
     {tab==="inicio" && trialAtivo && !trialNaoIniciado && !modoNovato && <CartaoAvisos uid={uid}/>}
     {tab==="inicio" && isPro && !!primeiraPaga && !ehLoja() && ["institucional","cortesia"].indexOf(assinatura&&assinatura.plano)<0 && <CartaoIndique/>}
@@ -3708,15 +3747,14 @@ function Shell({session}){
           <div style={{marginTop:4}}>Certa: <b style={{color:"var(--acc)"}}>{L[f.q.correta]}) {f.q.alts[f.q.correta]}</b></div>
           <div style={{marginTop:6}}>{f.q.coment}</div></div>)}
     </div>; })()}
-    {tab==="inicio" && modoNovato && <div className="card" style={{marginTop:16,borderColor:"var(--acc)",padding:"22px 20px"}}>
-        {(()=>{ try{ window.__funil&&window.__funil("primeiro_acesso_view",null,null,true); }catch(e){} return null; })()}
-        <PrimeiraQuestao qs={primeiras5} registrar={registrar} uid={uid} pedirAvisos={!isPro}
-          onContinuar={(resto)=>{ setNovatoFixo(false); setTour(false); try{ localStorage.setItem("preceptor_tour_v1","1"); }catch(e){} if(resto.length&&window.__TREINAR_GEMEAS) window.__TREINAR_GEMEAS(resto,"Suas primeiras questões · ENAMED"); else setTab("praticar"); }}/>
-        <div className="row" style={{gap:10,marginTop:10,flexWrap:"wrap"}}>
-          <button className="btn ghost sm" onClick={()=>{ try{ window.__funil&&window.__funil("primeiro_acesso_trilha"); }catch(e){} setTab("trilha"); }}>🧭 Seguir a trilha do que mais cai</button>
-          <span className="link muted" style={{fontSize:13,alignSelf:"center"}} onClick={()=>{ setVerTudo(true); try{ localStorage.setItem("preceptor_ver_tudo","1"); }catch(e){} }}>ver todas as opções</span>
-        </div>
-        {!isPro && <div className="muted" style={{fontSize:12.5,marginTop:12}}>{trialNaoIniciado?"Seu teste grátis de 24h começa na sua primeira questão. Até lá, tudo liberado.":"Teste grátis com acesso completo por "+trialRestante+"h."}</div>}
+    {tab==="inicio" && modoNovato && !diag && !diag10Res && <BoasVindasDiag parado={parado2h} horas={horasSemResponder} isPro={isPro} uid={uid}
+        onDiagnostico={()=>abrirDiag10(parado2h?"boas_vindas_2h":"boas_vindas")}
+        onVerTudo={()=>{ setVerTudo(true); try{ localStorage.setItem("preceptor_ver_tudo","1"); }catch(e){} }}/>}
+    {tab==="inicio" && !modoNovato && !diag && parado2h && <div className="card" style={{marginTop:16,borderColor:"var(--gold)"}}>
+        {(()=>{ try{ window.__funil&&window.__funil("diag10_lembrete_app_view",null,null,true); }catch(e){} return null; })()}
+        <div className="tag" style={{color:"var(--gold)"}}>VOCÊ AINDA NÃO COMEÇOU</div>
+        <div style={{fontSize:14,lineHeight:1.55,marginTop:4}}>Sua conta está pronta há {horasSemResponder}h e nenhuma questão foi respondida. Comece pelo diagnóstico: <b>10 questões</b> e você vê seu acerto e as <b>3 áreas mais fracas</b>. O teste grátis de 24h só começa na primeira resposta.</div>
+        <button className="btn" style={{marginTop:10}} onClick={()=>abrirDiag10("lembrete_app")}>Fazer meu diagnóstico (10 questões)</button>
     </div>}
     {tab==="inicio" && trialAtivo && trialRestante>3 && !modoNovato && <div className="card" style={{marginTop:16,borderColor:"var(--acc)"}}>
         <div className="tag" style={{color:"var(--acc)"}}>{trialNaoIniciado?"TESTE GRÁTIS · AINDA NÃO COMEÇOU":"TESTE GRÁTIS · "+trialRestante+"h restantes"}</div>
@@ -3738,13 +3776,14 @@ function Shell({session}){
       <div className="muted" style={{fontSize:13,marginTop:6}}>O Combo até o ENAMED libera: os {CURRICULO.length} assuntos da Trilha, {questoes.length}+ questões, simulados no formato oficial, dashboard de padrões completo e resolver questão por foto.</div>
       <div style={{marginTop:12}}><button className="btn" onClick={()=>setShowAssinar(true)}>Liberar acesso — {precoTxt} ({mesesPix===7?"6 meses + 1 de bônus":mesesPix+" meses"})</button>{antesCorte&&!fundador&&<div style={{fontSize:12,marginTop:8}}><b style={{color:"var(--gold)"}}>🏅 Preço fundador:</b> assine até <b>{dataCorteTxt}</b> e renove sempre por {precoTxt}. Depois sobe para {valorNovoTxt} para quem entrar.</div>}</div>
     </div>}
-    {showAssinar && <Assinar uid={uid} email={session.user.email} venceu={!!primeiraPaga&&!isPro} onClose={()=>setShowAssinar(false)} onVerificar={recarregarAssinatura}/>}
+    {showAssinar && <Assinar uid={uid} email={session.user.email} venceu={!!primeiraPaga&&!isPro} aguardando={aguardandoHotmart} onClose={()=>{ setShowAssinar(false); setAguardandoHotmart(false); }} onVerificar={recarregarAssinatura}/>}
 
     {diag ? <div>
         <button className="btn ghost sm" onClick={()=>setDiag(null)}>← Sair do teste</button>
         <div style={{marginTop:14}}>
           <Diagnostico pool={acesso?questoes:poolVisivel} registrar={registrar} modo={diag}
-            questoesFixas={diag==="enamed"?(window.ENAMED_OFICIAL||[]).slice().sort((a,b)=>{const n=q=>{const m=/_q(\d+)$/.exec(q.id||"");return m?+m[1]:9999;};return n(a)-n(b);}):null}
+            questoesFixas={diag==="enamed"?(window.ENAMED_OFICIAL||[]).slice().sort((a,b)=>{const n=q=>{const m=/_q(\d+)$/.exec(q.id||"");return m?+m[1]:9999;};return n(a)-n(b);}):diag==="mini"?(diagMiniQs||[]):null}
+            onResumo={diag==="mini"?salvarDiag10:undefined}
             /* mesma chave da aba ENAMED: seletor de questão, numeração oficial e progresso compartilhado */
             chave={diag==="enamed"?"ENAMED:ENAMED_2025_2":undefined} flag={diag==="enamed"?"ENAMED":undefined} rotulo={diag==="enamed"?"Prova Oficial ENAMED 2025.2":undefined}
             onFim={(fracos)=>{
@@ -3752,6 +3791,7 @@ function Shell({session}){
               setTemasFracos(ids); setJaFezDiag(true);
               try{localStorage.setItem("enamed_fracos",JSON.stringify(ids));localStorage.setItem("enamed_diag_feito","1");}catch(e){}
               try{PLS.set("preceptor_diag_em",dataLocal());}catch(e){}
+              if(diag==="mini"){ setNovatoFixo(false); setTour(false); try{ localStorage.setItem("preceptor_tour_v1","1"); }catch(e){} }
               setDiag(null); setTab("trilha");
             }}/>
         </div>
@@ -9571,9 +9611,51 @@ function Treinar({pool,store,registrar,bloqueadas,isPro,acesso,onAssinar,onNovas
 }
 
 /* =================== DIAGNÓSTICO (teste inicial + simuladão) =================== */
-function Diagnostico({pool,registrar,onFim,modo,questoesFixas,flag,chave,rotulo}){
-  // modo: "rapido" (~20) ou "completo" (100)
-  const alvo = modo==="completo" ? 100 : 20;
+function listaPt(a){ a=(a||[]).filter(Boolean); return a.length>1?a.slice(0,-1).join(", ")+" e "+a[a.length-1]:(a[0]||""); }
+/* Tela de boas-vindas: uma ação só, o diagnóstico de 10 questões */
+function BoasVindasDiag({parado,horas,isPro,uid,onDiagnostico,onVerTudo}){
+  useEffect(()=>{ try{ window.__funil&&window.__funil("diag10_boas_vindas_view",parado?"2h":null,null,true); }catch(e){} },[]);
+  const [lembrete,setLembrete]=useState(()=>{ try{ if(isPro||!pushSuportado()||Notification.permission==="denied"||localStorage.getItem("preceptor_avisos")) return "oculto"; }catch(e){ return "oculto"; } return "pergunta"; });
+  const pedirLembrete=async()=>{ setLembrete("ativando"); try{ const r=await inscreverAvisos(uid); try{ localStorage.setItem("preceptor_avisos",r==="ok"?"ok":"negado"); }catch(e){}
+      setLembrete(r==="ok"?"ok":"oculto"); try{ window.__funil&&window.__funil(r==="ok"?"avisos_ativou":"avisos_negou","boas_vindas"); }catch(e){} }catch(e){ setLembrete("oculto"); } };
+  return <div className="card" style={{marginTop:16,borderColor:parado?"var(--gold)":"var(--acc)",padding:"22px 20px"}}>
+    <div className="tag" style={{color:parado?"var(--gold)":"var(--acc)"}}>{parado?"VOCÊ AINDA NÃO COMEÇOU":"BEM-VINDO AO PRECEPTOR"}</div>
+    <h2 style={{fontSize:22,lineHeight:1.2,margin:"8px 0 6px"}}>Comece pelo seu diagnóstico</h2>
+    {parado && <div style={{fontSize:14,lineHeight:1.5,marginBottom:6}}>Sua conta está pronta há <b>{horas}h</b> e nenhuma questão foi respondida ainda.</div>}
+    <div style={{fontSize:14.5,lineHeight:1.55}}>São <b>10 questões de provas reais</b>, de todas as grandes áreas. No fim você vê seu <b>percentual de acerto</b> e as <b>3 áreas mais fracas</b>, e o app passa a priorizar o que você mais precisa.</div>
+    <button className="btn" style={{marginTop:16,width:"100%",fontSize:16,padding:"14px 16px"}} onClick={onDiagnostico}>Fazer meu diagnóstico (10 questões)</button>
+    {!isPro && <div className="muted" style={{fontSize:12.5,marginTop:10}}>Seu teste grátis de 24h só começa na primeira questão respondida. Até lá, tudo liberado.</div>}
+    <div className="row" style={{gap:14,marginTop:10,flexWrap:"wrap",fontSize:13}}>
+      {lembrete==="pergunta" && <span className="link muted" onClick={pedirLembrete}>🔔 Agora não, me lembre depois</span>}
+      {lembrete==="ativando" && <span className="muted">Ativando…</span>}
+      {lembrete==="ok" && <span className="muted">✅ Combinado: aviso você mais tarde.</span>}
+      <span className="link muted" onClick={onVerTudo}>ver todas as opções</span>
+    </div>
+  </div>;
+}
+/* Resultado do diagnóstico de boas-vindas: % de acerto e as 3 áreas mais fracas */
+function ResultadoDiag10({nota,acertos,total,fracas,onResumo,onFim}){
+  useEffect(()=>{ try{ onResumo&&onResumo({pct:nota,acertos,total,fracas:fracas.map(f=>areaNome(f.a)),em:new Date().toISOString()}); }catch(e){} },[]);
+  const cor=p=>p<50?"var(--bad)":p<70?"var(--warn)":"var(--acc)";
+  return <div>
+    <div className="hero" style={{marginBottom:16}}>
+      <div className="tag" style={{color:"var(--acc)"}}>Seu diagnóstico</div>
+      <h2 style={{fontSize:34,margin:"6px 0 2px",color:cor(nota)}}>{nota}%</h2>
+      <div style={{fontSize:14,lineHeight:1.5}}>Você acertou <b>{acertos} de {total}</b> questões de provas reais.</div>
+    </div>
+    <div className="card" style={{borderColor:"var(--warn)"}}>
+      <b style={{fontSize:15}}>🎯 Suas 3 áreas mais fracas</b>
+      <div style={{marginTop:8}}>{fracas.map((f,i)=><div key={f.a} style={{padding:"8px 2px",borderBottom:i<fracas.length-1?"1px solid var(--line)":"none"}}>
+        <div className="row" style={{justifyContent:"space-between",marginBottom:4}}><span style={{fontSize:14.5}}>{i+1}. {areaNome(f.a)}</span><span className="muted" style={{fontSize:13}}>{f.c}/{f.t} ({f.pct}%)</span></div>
+        <div className="bar"><i style={{width:Math.max(f.pct,3)+"%",background:cor(f.pct)}}/></div></div>)}</div>
+      <div className="muted" style={{fontSize:12.5,marginTop:10}}>Com 10 questões é um retrato inicial. Ele fica mais preciso conforme você treina.</div>
+    </div>
+    <button className="btn" style={{marginTop:16,width:"100%"}} onClick={onFim}>Ver minha trilha priorizada →</button>
+  </div>;
+}
+function Diagnostico({pool,registrar,onFim,modo,questoesFixas,flag,chave,rotulo,onResumo}){
+  // modo: "mini" (10, boas-vindas), "rapido" (~20) ou "completo" (100)
+  const alvo = modo==="completo" ? 100 : modo==="mini" ? 10 : 20;
   const prova=useMemo(()=>{
     if(questoesFixas && questoesFixas.length) return questoesFixas.slice();
     // distribuir por area de forma equilibrada
@@ -9623,6 +9705,12 @@ function Diagnostico({pool,registrar,onFim,modo,questoesFixas,flag,chave,rotulo}
     const fracos=Object.values(porTema).filter(t=>t.c/t.t<0.6).sort((x,y)=>(x.c/x.t)-(y.c/y.t)).slice(0,6);
     const acertos=Object.values(resp).filter(r=>r.ok).length;
     const nota=Math.round(acertos/prova.length*100);
+    if(modo==="mini"){
+      /* conta também as puladas (erro) para a área; as 3 piores, com desempate pela que teve mais questões */
+      const pa={}; prova.forEach(qq=>{ const r=resp[qq.id]; const a=pa[qq.area]=pa[qq.area]||{a:qq.area,c:0,t:0}; a.t++; if(r&&r.ok)a.c++; });
+      const fracas3=Object.values(pa).map(v=>({...v,pct:Math.round(v.c/v.t*100)})).sort((x,y)=>x.pct-y.pct||y.t-x.t).slice(0,3);
+      return <ResultadoDiag10 nota={nota} acertos={acertos} total={prova.length} fracas={fracas3} onResumo={onResumo} onFim={()=>onFim(fracos)}/>;
+    }
     return <div>
       {flag==="TECM" && <ResultadoTECM prova={prova} resp={resp}/>}
       <div className="hero" style={{marginBottom:16}}>
@@ -9650,7 +9738,7 @@ function Diagnostico({pool,registrar,onFim,modo,questoesFixas,flag,chave,rotulo}
 
   return <div>
     <div className="row" style={{justifyContent:"space-between",marginBottom:10}}>
-      <b style={{fontSize:15}}>{modo==="completo"?"Simulado completo":modo==="enamed"?"🏛️ Prova Oficial ENAMED 2025.2":"Diagnóstico rápido"}</b>
+      <b style={{fontSize:15}}>{modo==="completo"?"Simulado completo":modo==="enamed"?"🏛️ Prova Oficial ENAMED 2025.2":modo==="mini"?"Seu diagnóstico · 10 questões":"Diagnóstico rápido"}</b>
       <span className="row" style={{gap:8,alignItems:"center"}}>
         {chave&&<button className="btn ghost sm" style={{padding:"3px 9px",fontSize:12}} onClick={()=>setNav(v=>!v)} title="Escolher a questão">🔢 Escolher questão</button>}
         {chave&&Object.keys(resp).length>0&&<button className="btn ghost sm" style={{padding:"3px 9px",fontSize:12}} onClick={reiniciar} title="Recomeçar do zero">↺</button>}
@@ -10808,8 +10896,8 @@ function AssinarLoja({onClose,onVerificar}){
   </div>;
 }
 function Assinar(p){ return ehLoja()?<AssinarLoja {...p}/>:<AssinarSite {...p}/>; }
-function AssinarSite({uid,email,onClose,onVerificar,venceu}){
-  const [etapa,setEtapa]=useState("plano"); // plano | carregando | pix | sucesso | erro
+function AssinarSite({uid,email,onClose,onVerificar,venceu,aguardando}){
+  const [etapa,setEtapa]=useState(aguardando?"aguardando":"plano"); // plano | carregando | pix | aguardando | sucesso | erro
   const [pix,setPix]=useState(null);
   const [cpf,setCpf]=useState("");
   const [msg,setMsg]=useState("");
@@ -10817,6 +10905,8 @@ function AssinarSite({uid,email,onClose,onVerificar,venceu}){
   const [recusaCartao,setRecusaCartao]=useState(false);
   const pollRef=React.useRef(null);
   useEffect(()=>()=>{if(pollRef.current)clearInterval(pollRef.current);},[]);
+  /* aberta depois de ir direto ao checkout da Hotmart (aviso de fim do teste): já fica conferindo a liberação */
+  useEffect(()=>{ if(!aguardando) return; pollRef.current=setInterval(async()=>{const ok=await onVerificar();if(ok){clearInterval(pollRef.current);setEtapa("sucesso");}},8000); },[]);
 
   const workerOk = !WORKER_URL.startsWith("COLE_");
   useEffect(()=>{ try{ window.__funil&&window.__funil("assinar_abriu",venceu?"venceu":""); }catch(e){} },[]);
