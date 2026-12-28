@@ -6337,9 +6337,10 @@ function Pomodoro(){
     const w=(el&&el.offsetWidth)||150, h=(el&&el.offsetHeight)||48;
     const W=(typeof window!=="undefined"&&window.innerWidth)||360;
     const H=(typeof window!=="undefined"&&window.innerHeight)||700;
-    /* com a coluna lateral fixa, a esquerda deixa de ser area livre */
+    /* coluna lateral aberta: o canto de baixo dela é livre (os itens acabam antes), então o botão fica ali e não cobre o conteúdo;
+       recolhida (76 px) o botão não cabe nela */
     const recolhida=(typeof document!=="undefined")&&document.body.classList.contains("nav-recolhida");
-    const xmin = W>=1100 ? (recolhida ? 76 : (W>=1280 ? 258 : 222)) : 8;
+    const xmin = (W>=1100 && recolhida) ? 76 : 8;
     return { x:Math.min(Math.max(xmin,p.x), Math.max(xmin,W-w-8)),
              y:Math.min(Math.max(8,p.y), Math.max(8,H-h-(W<1100?86:8))) };
   };
