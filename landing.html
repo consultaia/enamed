@@ -195,9 +195,11 @@ footer{border-top:1px solid var(--line);padding:30px 0 96px;background:var(--pan
   .vs,.steps,.feat,.who{grid-template-columns:1fr}
   .btns .btn{width:100%}
   .nav-link{display:none}
+  .nav-link.nav-entrar{display:inline-block;color:var(--ink);padding:8px 6px}
   .sticky{display:block}
   .sh{margin-bottom:24px}
 }
+@media (max-width:360px){.cta-s{padding:9px 10px;font-size:13px}.nav-link.nav-entrar{padding:8px 3px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
 /* preço fundador até 15/10/2026 23:59 (BRT); depois o script troca para o preço novo */
@@ -233,7 +235,7 @@ fbq('track', 'PageView');
   <div class="nav-r">
     <a class="nav-link" href="#recursos">Recursos</a>
     <a class="nav-link" href="#preco">Preço</a>
-    <a class="nav-link" href="./?app">Entrar</a>
+    <a class="nav-link nav-entrar" href="./?app">Entrar</a>
     <a class="cta-s" href="./?app&cadastro">Testar grátis</a>
   </div>
 </div></nav>
