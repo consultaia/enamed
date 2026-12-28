@@ -3702,10 +3702,10 @@ function Shell({session}){
     <div className="row" style={{justifyContent:"space-between",alignItems:"flex-start"}}>
       <div>
         <div className="tag" style={{color:"var(--acc)"}}>PRECEPTOR <span title="Versão da plataforma" style={{opacity:.5,fontWeight:400,letterSpacing:0,fontSize:11}}>v{window.APP_VERSION}</span></div>
-        <h1 style={{fontSize:28,marginTop:6}}>Olá{session.user.user_metadata&&session.user.user_metadata.nome?", "+session.user.user_metadata.nome:""}</h1>
+        <h1 style={{fontSize:28,marginTop:6}}>{(()=>{ const h=new Date().getHours(); const n=(lerApelido(uid)||(session.user.user_metadata&&session.user.user_metadata.nome)||"").trim(); return (h<12?"Bom dia":h<18?"Boa tarde":"Boa noite")+(n?", "+n:""); })()}</h1>
       </div>
       <div style={{textAlign:"right"}}>
-        <span id="tour-pill" className="pill" style={{color:isPro?"var(--gold)":(trialAtivo?"var(--acc)":"var(--muted)"),borderColor:isPro?"var(--gold)":(trialAtivo?"var(--acc)":"var(--line)")}}>{isPro?"PRO":(trialAtivo?"TESTE GRÁTIS · "+trialRestante+"h":"Demonstração")}</span>
+        <span id="tour-pill" className="pill" style={{color:isPro?"var(--gold)":(trialAtivo?"var(--acc)":"var(--muted)"),borderColor:isPro?"var(--gold)":(trialAtivo?"var(--acc)":"var(--line)")}}>{isPro?(assinatura&&assinatura.expira_em&&new Date(assinatura.expira_em).getFullYear()<2090?"Assinante até "+new Date(assinatura.expira_em).toLocaleDateString("pt-BR",{month:"2-digit",year:"numeric"}):"PRO"):(trialAtivo?"TESTE GRÁTIS · "+trialRestante+"h":"Demonstração")}</span>
         <div className="row" style={{marginTop:8,justifyContent:"flex-end",gap:12}}>
           <SeletorTema tema={tema} setTema={setTema}/>
           <span className="link" style={{fontSize:13}} onClick={()=>sb.auth.signOut()}>Sair</span>
@@ -3806,38 +3806,26 @@ function Shell({session}){
         else if(s.tipo==="praticar"){ window.__PRATICAR_PENDENTE={area:s.area,tema:s.tema}; setTab("praticar"); }
         else if(s.tipo==="prova"){ PLS.set("preceptor_prova_aberta_"+s.flag,(s.chaveProva||"").split(":").slice(1).join(":")); setTab(FLAG_TAB[s.flag]||"enamed"); }
         irAoTopo(); }catch(e){} }}/>
-      {metaConfig ? <MetaConfig meta={meta} onSalvar={salvarMeta} onFechar={()=>setMetaConfig(false)}/> : <div id="tour-meta"><MetaDiariaCard prog={metaProg} meta={meta} diasPerfeitos={metaDias.length} celebra={metaCelebra} estimativa={calcEstimativa(log)} onConfig={()=>setMetaConfig(true)} onPraticar={()=>setTab("praticar")}/></div>}
-      {(()=>{
-        const venc=questoesVencidas(poolVisivel,srs); const n=venc.length;
-        const prox=proximaRevisao(srs);
-        const hoje=dataLocal();
-        const ontem=dataLocal(Date.now()-86400000);
-        const dias=(streak&&(streak.ultimo_dia===hoje||streak.ultimo_dia===ontem))?(streak.dias_seguidos||0):0;
-        const feitoHoje=!!(streak&&streak.ultimo_dia===hoje);
+      {metaConfig ? <MetaConfig meta={meta} onSalvar={salvarMeta} onFechar={()=>setMetaConfig(false)}/> : (()=>{
+        const venc=questoesVencidas(poolVisivel,srs).length; const prox=proximaRevisao(srs); const hoje=dataLocal();
         const proxTxt=prox?(dataLocal(prox)===hoje?"ainda hoje":dataLocal(prox)===dataLocal(Date.now()+86400000)?"amanhã":"em "+Math.ceil((prox-Date.now())/86400000)+" dias"):null;
-        return <div className="card" style={{marginBottom:16,borderColor:n>0?"var(--warn)":"var(--line)"}}>
-          <div className="row" style={{justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-            <div style={{minWidth:0}}>
-              <div className="tag" style={{color:n>0?"var(--warn)":"var(--acc)"}}>📅 REVISÃO ESPAÇADA</div>
-              <b style={{fontSize:17,display:"block",marginTop:4}}>{n>0?n+(n===1?" questão pra revisar hoje":" questões pra revisar hoje"):"Tudo em dia por hoje"}</b>
-              <div className="muted" style={{fontSize:13,marginTop:4}}>
-                {n>0?"Questões que você já respondeu e cujo prazo de memória venceu. Revisar hoje é o que fixa.":(proxTxt?"Próxima revisão "+proxTxt+".":"Responda questões e elas voltam aqui no momento certo de fixar.")}
-              </div>
-            </div>
-            <div style={{textAlign:"right",flex:"none"}}>
-              <div style={{fontSize:22,fontWeight:700,lineHeight:1}} title="Dias seguidos estudando">🔥 {dias}<span className="muted" style={{fontSize:12,fontWeight:400}}> {dias===1?"dia seguido":"dias seguidos"}</span></div>
-              <div className="muted" style={{fontSize:11,marginTop:2}}>{feitoHoje?"Sequência mantida ✓ · 1 questão por dia já conta":"Responda 1 questão hoje pra não quebrar a sequência"}</div>
-              {n>0 && <button className="btn sm" style={{marginTop:8}} onClick={()=>setRevisando(true)}>Revisar agora</button>}
-            </div>
-          </div>
-        </div>;
-      })()}
-      <InternatoProximo uid={uid} pool={questoes} log={log} abrirInternato={abrirInternato}/>
-      <PlanoSemana uid={uid} store={store} srs={srs} pool={poolVisivel} temasFracos={temasFracos} meta={meta} isPro={isPro}
+        let parada=null; try{ const p=ultimaParada(uid,dominio); if(p){ const nomes=["Aula","Como pensar","Pratique","Fixe"]; parada={...p,n2:nomes[p.e]||("etapa "+((p.e||0)+1))}; } }catch(e){}
+        let passo=null; try{ passo=decidirProximoPasso({store,srs,poolVisivel,temasFracos,metaProg,acertoArea,parada}); }catch(e){}
+        return <InicioHoje uid={uid} log={log} metaProg={metaProg} meta={meta} metaDias={metaDias.length} metaCelebra={metaCelebra} venc={venc} proxRev={proxTxt} streak={streak} passo={passo} acesso={acesso}
+          irRevisar={()=>setRevisando(true)} irPraticar={()=>{ setTab("praticar"); setTimeout(irAoTopo,0); }}
+          irPasso={()=>{ if(!passo) return; if(passo.tipo==="assunto") abrirAssunto(passo.t.id); else { setTab("praticar"); setTimeout(irAoTopo,0); } }}
+          irSemana={()=>{ window.__PRATICAR_MODO="semana"; setTab("praticar"); setTimeout(irAoTopo,0); }}
+          irArea={(k)=>{ window.__PRATICAR_PENDENTE={area:k}; setTab("praticar"); setTimeout(irAoTopo,0); }}
+          onConfig={()=>setMetaConfig(true)}/>; })()}
+      {(()=>{ const cam=lerJSON(caminhoKey(uid)); return cam&&cam.objetivo==="internato" ? <InternatoProximo uid={uid} pool={questoes} log={log} abrirInternato={abrirInternato}/> : null; })()}
+      {!!lerJSON(caminhoKey(uid)) && <PlanoSemana uid={uid} store={store} srs={srs} pool={poolVisivel} temasFracos={temasFracos} meta={meta} isPro={isPro}
         acoes={{revisar:()=>setRevisando(true), diag:(m)=>{setRevisando(false);setDiag(m);}, assunto:abrirAssunto, internato:abrirInternato,
-          treinar:(qs,l)=>{ try{ window.__TREINAR_GEMEAS&&window.__TREINAR_GEMEAS(qs,l); }catch(e){} }, assinar:()=>setShowAssinar(true)}}/>
-      {!jaFezDiag
-        ? <div className="card" style={{marginBottom:16,borderColor:"var(--acc)"}}>
+          treinar:(qs,l)=>{ try{ window.__TREINAR_GEMEAS&&window.__TREINAR_GEMEAS(qs,l); }catch(e){} }, assinar:()=>setShowAssinar(true)}}/>}
+      {lerMsgPref(uid)&&lerMsgPref(uid).k && <MensagemDoDia uid={uid}/>}
+      {/* convites: só o primeiro que tiver algo a mostrar aparece (CSS .convites) */}
+      <div className={"convites"+(tour?" todos":"")}>
+      {!lerApelido(uid) && <ProximoPasso session={session} uid={uid} store={store} srs={srs} poolVisivel={poolVisivel} temasFracos={temasFracos} metaProg={metaProg} acertoArea={acertoArea} streak={streak} irRevisar={()=>setRevisando(true)} irAssunto={(t)=>abrirAssunto(t.id)} irPraticar={()=>setTab("praticar")} irTodas={()=>{}} soApelido/>}
+      {!jaFezDiag && <div className="card" style={{marginBottom:16,borderColor:"var(--acc)"}}>
             <b style={{fontSize:16}} id="tour-diag">Comece pelo diagnóstico</b>
             <div className="muted" style={{fontSize:13,margin:"6px 0 12px"}}>Responda uma rodada curta e eu descubro onde você mais erra — a partir daí, a trilha passa a priorizar isso pra você. Leva poucos minutos e é feito uma vez só. Prefere não fazer agora? Siga a trilha do que mais cai nas provas.</div>
             <div className="row" style={{gap:10,flexWrap:"wrap"}}>
@@ -3845,8 +3833,15 @@ function Shell({session}){
               <button className="btn ghost" onClick={()=>setDiag("enamed")}>🏛️ Prova Oficial ENAMED 2025.2</button>
               <button className="btn ghost" onClick={()=>{ setDiag(null); setRevisando(false); setTab("trilha"); try{ window.scrollTo(0,0); }catch(e){} }}>🧭 Seguir a trilha do que mais cai</button>
             </div>
-          </div>
-        : (()=>{ /* já fez: sai da frente. Só volta a sugerir se ficou velho. */
+          </div>}
+      {(()=>{ const cam=lerJSON(caminhoKey(uid)); return cam&&cam.objetivo==="internato" ? null : <InternatoProximo uid={uid} pool={questoes} log={log} abrirInternato={abrirInternato}/>; })()}
+      <CardInstalarApp/>
+      {!(lerMsgPref(uid)&&lerMsgPref(uid).k) && <MensagemDoDia uid={uid}/>}
+      {!lerJSON(caminhoKey(uid)) && <PlanoSemana uid={uid} store={store} srs={srs} pool={poolVisivel} temasFracos={temasFracos} meta={meta} isPro={isPro}
+        acoes={{revisar:()=>setRevisando(true), diag:(m)=>{setRevisando(false);setDiag(m);}, assunto:abrirAssunto, internato:abrirInternato,
+          treinar:(qs,l)=>{ try{ window.__TREINAR_GEMEAS&&window.__TREINAR_GEMEAS(qs,l); }catch(e){} }, assinar:()=>setShowAssinar(true)}}/>}
+      </div>
+      {jaFezDiag && (()=>{ /* já fez: sai da frente. Só volta a sugerir se ficou velho. */
             let velho=0; try{ const d=PLS.get("preceptor_diag_em");
               if(d) velho=Math.round((Date.now()-new Date(d).getTime())/86400000); }catch(e){}
             return <div className="row" id="tour-diag" style={{justifyContent:"flex-end",alignItems:"center",gap:12,marginBottom:14,flexWrap:"wrap"}}>
@@ -3854,7 +3849,6 @@ function Shell({session}){
               <span className="link muted" style={{fontSize:12.5}} onClick={()=>setDiag("rapido")}>refazer diagnóstico</span>
               <span className="link muted" style={{fontSize:12.5}} onClick={()=>setDiag("enamed")}>prova oficial ENAMED</span>
             </div>; })()}
-      <CardInstalarApp/>
       </React.Fragment>}
 
       {novaVersao && <div className="card" style={{marginBottom:12,borderColor:"var(--gold)",padding:"10px 14px"}}>
@@ -3867,9 +3861,12 @@ function Shell({session}){
       {pesquisa && !tour && !isPro && <PesquisaAdesao gatilho={pesquisa} onEnviar={enviarPesquisa} onAssinar={()=>setShowAssinar(true)} onDepois={()=>pesqDepois(pesquisa)} onFechar={()=>setPesquisa(null)}/>}
       <div className="nav" id="tour-nav">
         <button type="button" className="nav-recolher" onClick={()=>setNavRec(v=>!v)} title={navRec?"Mostrar o menu":"Recolher o menu (mais tela para estudar)"} aria-label={navRec?"Mostrar o menu":"Recolher o menu"}>{navRec?"»":"«"}</button>
-        {NAV_ITENS.concat(isAdmin?[["admin","📊 Métricas"]]:[]).map(([k,l])=>{ const sp=l.indexOf(" ");
-          return <button key={k} className={tab===k?"on":""} onClick={()=>setTab(k)} title={navRec?l.slice(sp+1):undefined}>
-            <span className="nav-ic">{l.slice(0,sp)}</span><span className="nav-tx"> {l.slice(sp+1)}</span></button>; })}
+        {NAV_GRUPOS.concat(isAdmin?[["Admin",[["admin","Métricas"]]]]:[]).map(([t,its])=><React.Fragment key={t||"_"}>
+          {t && <div className="nav-grupo">{t}</div>}
+          {its.map(([k,l])=>{ const on=tab===k||(k==="provas"&&NAV_PROVAS.indexOf(tab)>=0);
+            return <button key={k} className={on?"on":""} aria-current={on?"page":undefined} onClick={()=>{ setTab(k); setTimeout(irAoTopo,0); }} title={navRec?l:undefined}>
+              <span className="nav-ic"><IconeNav k={k}/></span><span className="nav-tx">{l}</span></button>; })}
+        </React.Fragment>)}
       </div>
       <BarraInferior tab={tab} isAdmin={isAdmin} irPara={(k)=>{setTab(k);setTimeout(irAoTopo,0);}}/>
 
@@ -3883,13 +3880,6 @@ function Shell({session}){
       {tab==="gemeas" && sprintGemeas && <div><button className="btn ghost sm" style={{marginBottom:10}} onClick={()=>{const v=sprintGemeas&&sprintGemeas.volta;setSprintGemeas(null);if(v==="revisao"){setRevisando(true);}else{setTab("praticar");}}}>{sprintGemeas&&sprintGemeas.volta==="revisao"?"← Voltar à revisão":"← Voltar"}</button><RodizioSprint qs={sprintGemeas.qs} label={sprintGemeas.label} registrar={registrar} onVoltar={()=>{setSprintGemeas(null);setTab("praticar");}}/></div>}
       {tab==="dicas" && <DicasDoDia/>}
       {tab==="faculdade" && <PainelFaculdade turmas={turmasCoord}/>}
-      {tab==="inicio" && !modoNovato && <ProximoPasso session={session} uid={uid} store={store} srs={srs} poolVisivel={poolVisivel}
-        temasFracos={temasFracos} metaProg={metaProg} acertoArea={acertoArea} streak={streak}
-        irRevisar={()=>setRevisando(true)}
-        irAssunto={(t)=>abrirAssunto(t.id)}
-        irPraticar={()=>setTab("praticar")}
-        irTodas={()=>{ try{document.getElementById("tour-diag")&&document.getElementById("tour-diag").scrollIntoView({behavior:"smooth",block:"center"});}catch(e){} }}/>}
-      {tab==="inicio" && !modoNovato && <MensagemDoDia uid={uid}/>}
       {tab==="trilha" && <Trilha uid={uid} store={store} acertoArea={acertoArea} avaliarDominio={avaliarDominio} registrar={registrar} irTreinar={()=>setTab("praticar")} isPro={acesso} freeTopico={FREE_TOPICO} onAssinar={()=>setShowAssinar(true)} temasFracos={temasFracos}/>}
       {tab==="praticar" && <Praticar pool={poolVisivel} store={store} registrar={registrar} metaHoje={metaProg} bloqueadas={acesso?0:bloqueadasFree} isPro={isPro} acesso={acesso} onAssinar={()=>setShowAssinar(true)} onNovasQuestoes={novas=>setQuestoes(v=>[...v,...novas])} onDiagnostico={m=>setDiag(m)} jaFezDiag={jaFezDiag}/>}
       {tab==="internato" && <Internato pool={questoes} registrar={registrar} dominio={dominio} avaliarDominio={avaliarDominio}/>}
@@ -4522,6 +4512,66 @@ function calcMeta(log,meta,hoje){
   }
   return {modo:"geral",feito:hojeLog.length,alvo,batida:hojeLog.length>=alvo,porArea:null};
 }
+/* =================== INÍCIO: "Para hoje" + números + o que reforçar ===================
+   Junta numa tela só o que antes vinha em cartões separados (meta, revisão,
+   prioridade do dia). No PC fica em duas colunas. */
+function InicioHoje({uid,log,metaProg,meta,metaDias,metaCelebra,venc,proxRev,streak,passo,acesso,irRevisar,irPraticar,irPasso,irSemana,irArea,onConfig}){
+  const hoje=dataLocal(), ontem=dataLocal(Date.now()-86400000);
+  const dias=(streak&&(streak.ultimo_dia===hoje||streak.ultimo_dia===ontem))?(streak.dias_seguidos||0):0;
+  const total=(log||[]).length, acertos=(log||[]).filter(x=>x.ok).length;
+  const pct=total?Math.round(acertos/total*100):null;
+  const est=calcEstimativa(log);
+  /* 3 áreas com menor acerto, só entre as que já têm pelo menos 5 respostas */
+  const porArea={}; (log||[]).forEach(l=>{ if(!l||!l.area) return; const o=porArea[l.area]=porArea[l.area]||{t:0,ok:0}; o.t++; if(l.ok) o.ok++; });
+  const fracas=AREAS.map(a=>({k:a.k,nome:a.nome,...(porArea[a.k]||{t:0,ok:0})})).filter(a=>a.t>=5)
+    .map(a=>({...a,pct:Math.round(a.ok/a.t*100)})).sort((a,b)=>a.pct-b.pct).slice(0,3);
+  const metaSub=metaProg.modo==="foco"?"foco em "+areaNome(meta.area_foco):metaProg.modo==="dividida"?metaProg.cada+" de cada área":"qualquer área";
+  const tarefas=[
+    venc>0 ? {k:"rev",t:"Revisar "+venc+(venc===1?" questão":" questões"),s:"o prazo de memória venceu hoje",ok:false,ir:irRevisar}
+           : {k:"rev",t:"Revisões em dia",s:proxRev?"próxima revisão "+proxRev:"as que você errar voltam aqui no dia certo",ok:true,ir:null},
+    {k:"meta",t:metaProg.batida?"Meta batida: "+metaProg.feito+" questões":"Meta: "+metaProg.feito+" de "+metaProg.alvo+" questões",s:metaProg.batida?"dia perfeito":metaSub,ok:!!metaProg.batida,ir:irPraticar,barra:Math.min(100,Math.round(metaProg.feito/metaProg.alvo*100))},
+  ];
+  if(passo&&passo.tipo!=="revisar") tarefas.push({k:"passo",t:passo.botao,s:"sua prioridade agora",ok:false,ir:irPasso});
+  tarefas.push({k:"semana",t:"Simulado da semana",s:acesso?"questões de prova e ranking":"disponível para assinantes",ok:false,ir:irSemana});
+  const pend=tarefas.filter(x=>!x.ok).length;
+  return <div className="ini-dash">
+    <div className="card ini-hoje" id="tour-meta">
+      <div className="row" style={{justifyContent:"space-between",alignItems:"baseline",gap:10}}>
+        <h2 style={{fontSize:20,margin:0}}>Para hoje</h2>
+        <span className="muted" style={{fontSize:13}}>{pend===0?"tudo feito ✓":pend+(pend===1?" por fazer":" por fazer")}</span>
+      </div>
+      {tarefas.map(x=><button key={x.k} type="button" className={"ini-tarefa"+(x.ok?" ok":"")} onClick={x.ir||undefined} disabled={!x.ir} aria-label={x.t+(x.ok?" (feito)":"")}>
+        <span className="ini-ck" aria-hidden="true">{x.ok?"✓":""}</span>
+        <span className="ini-tx"><b>{x.t}</b><small>{x.s}</small>{x.barra!=null&&!x.ok&&<span className="bar" style={{marginTop:6}}><i style={{width:x.barra+"%"}}/></span>}</span>
+        {x.ir&&<span className="ini-go" aria-hidden="true">›</span>}
+      </button>)}
+      {metaCelebra && <div style={{marginTop:10,fontSize:13,color:"var(--gold)",fontWeight:600}}>{voz("metaBatida",hoje+"b")}</div>}
+      <div className="row" style={{justifyContent:"space-between",marginTop:10,gap:10,flexWrap:"wrap"}}>
+        <span className="muted" style={{fontSize:12.5}}>Cada tarefa se marca sozinha quando você termina.</span>
+        <span className="link" style={{fontSize:13}} onClick={onConfig}>Ajustar meta</span>
+      </div>
+    </div>
+    <div className="ini-lado">
+      <div className="ini-nums">
+        <div className="card"><b>{total}</b><span>{total===1?"questão":"questões"}</span></div>
+        <div className="card"><b>{pct==null?"–":pct+"%"}</b><span>acerto</span></div>
+        <div className="card" title="Dias seguidos estudando. 1 questão por dia já conta."><b>{dias}</b><span>{dias===1?"dia seguido":"dias seguidos"}</span></div>
+      </div>
+      <div className="muted" style={{fontSize:12.5,margin:"-4px 2px 12px"}}>🏆 {metaDias} {metaDias===1?"dia perfeito":"dias perfeitos"} · Se a prova fosse hoje: <b style={{color:est==null?"var(--muted)":est>=70?"var(--ok)":est>=50?"var(--warn)":"var(--bad)"}}>{est==null?"calibrando…":est+"%"}</b></div>
+      <div className="card">
+        <h2 style={{fontSize:20,margin:"0 0 6px"}}>Para reforçar</h2>
+        {fracas.length===0
+          ? <div className="muted" style={{fontSize:13.5,lineHeight:1.5}}>Responda pelo menos 5 questões de uma área e aqui aparecem as áreas em que você mais erra.</div>
+          : <React.Fragment>{fracas.map(a=><div key={a.k} style={{marginTop:10}}>
+              <div className="row" style={{justifyContent:"space-between",fontSize:14}}><b>{a.nome}</b><span className="muted">{a.pct}% · {a.t} questões</span></div>
+              <div className="bar" style={{marginTop:5}}><i style={{width:Math.max(a.pct,3)+"%",background:a.pct<50?"var(--bad)":a.pct<70?"var(--warn)":"var(--ok)"}}/></div></div>)}
+            <button className="btn ghost" style={{marginTop:12,width:"100%"}} onClick={()=>irArea(fracas[0].k)}>Treinar {fracas[0].nome} agora</button>
+          </React.Fragment>}
+      </div>
+    </div>
+  </div>;
+}
+
 function MetaDiariaCard({prog,meta,diasPerfeitos,celebra,onConfig,onPraticar,estimativa}){
   const pct=Math.min(100,Math.round(prog.feito/prog.alvo*100));
   const nomeArea=k=>(AREAS.find(a=>a.k===k)||{}).nome||k;
@@ -5926,7 +5976,7 @@ function decidirProximoPasso({store,srs,poolVisivel,temasFracos,metaProg,acertoA
     botao:"Praticar questões"};
 }
 
-function ProximoPasso({session,uid,store,srs,poolVisivel,temasFracos,metaProg,acertoArea,streak,irRevisar,irAssunto,irPraticar,irTodas}){
+function ProximoPasso({session,uid,store,srs,poolVisivel,temasFracos,metaProg,acertoArea,streak,irRevisar,irAssunto,irPraticar,irTodas,soApelido}){
   const [apelido,setApelido]=useState(()=>lerApelido(uid));
   const [perguntar,setPerguntar]=useState(()=>!lerApelido(uid));
   const diasFora=useMemo(()=>{
@@ -5943,7 +5993,8 @@ function ProximoPasso({session,uid,store,srs,poolVisivel,temasFracos,metaProg,ac
     const nomes=["Aula","Como pensar","Pratique","Fixe"];
     return {...p, n2:nomes[p.e]||("etapa "+((p.e||0)+1))}; },[uid,store.dominio]);
   if(perguntar) return <ApelidoPrompt uid={uid} sugestao={primeiroNome(session)}
-    onPronto={()=>{ setApelido(lerApelido(uid)); setPerguntar(false); }}/>;
+    onPronto={()=>{ setApelido(lerApelido(uid)); setPerguntar(false); try{ window.__APELIDO_MUDOU&&window.__APELIDO_MUDOU(); }catch(e){} }}/>;
+  if(soApelido) return null;
 
   const nome=(apelido||"").trim();
   const sd=saudacaoTexto(nome,diasFora<0?0:diasFora,diasFora<0);
@@ -6730,15 +6781,38 @@ function ReportarErroQuestao({q,sel}){
    Cinco botões fixos, ao alcance do polegar e sempre visíveis ao rolar.
    Provas e "Mais" abrem uma folha com as demais abas. No desktop continua
    a coluna lateral (.nav). */
-const NAV_ITENS=[["inicio","🏠 Início"],["trilha","📚 Estudar"],["dicas","💡 Dicas do dia"],["praticar","✍️ Questões"],["provas","📝 Provas"],["graduacao","🧑‍🎓 Graduação"],["internato","🩺 Internato"],["tecm","🏛️ Título (TECM)"],["flash","🃏 Flashcards"],["videos","▶️ Vídeos"],["suporte","💬 Suporte"],["dash","📈 Meu progresso"]];
+/* Menu agrupado por seção (barra lateral no PC e folha "Mais" no celular) */
+const NAV_GRUPOS=[
+  [null,[["inicio","Início"]]],
+  ["Estudar",[["trilha","Trilha de estudo"],["praticar","Questões"],["flash","Flashcards"],["videos","Vídeos"],["dicas","Dicas do dia"]]],
+  ["Provas",[["provas","Provas e bancas"],["tecm","Título (TECM)"],["graduacao","Graduação"]]],
+  ["Internato",[["internato","Rodízios e Super Revisão"]]],
+  ["Você",[["dash","Meu progresso"],["suporte","Suporte"]]]];
+const NAV_ITENS=NAV_GRUPOS.reduce((a,g)=>a.concat(g[1]),[]);
 const NAV_PROVAS=["enamed","tpi","revalida","enare","sus","usp"];
-const NAV_MAIS=["tecm","dicas","graduacao","flash","videos","dash","suporte","admin"];
+const NAV_MAIS=["internato","flash","videos","dicas","tecm","graduacao","dash","suporte","admin"];
+const NAV_SVG={
+  inicio:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>',
+  trilha:'<path d="M5 20c0-6 14-4 14-10a4 4 0 0 0-8 0"/><circle cx="11" cy="10" r="1"/>',
+  praticar:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/>',
+  flash:'<rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 4h12a2 2 0 0 1 2 2v10"/>',
+  videos:'<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M10 9l5 2.5-5 2.5z"/>',
+  dicas:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/>',
+  provas:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  tecm:'<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c0 1.5 2.2 3 5 3s5-1.5 5-3v-5"/>',
+  graduacao:'<circle cx="12" cy="7" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  internato:'<path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a4 4 0 0 0 8 0v-2"/><circle cx="18" cy="12" r="2"/>',
+  dash:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  suporte:'<path d="M4 5h16v11H8l-4 4z"/>',
+  admin:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  mais:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+function IconeNav({k}){ return <svg viewBox="0 0 24 24" aria-hidden="true" className="nav-svg" dangerouslySetInnerHTML={{__html:NAV_SVG[k]||NAV_SVG.mais}}/>; }
 function BarraInferior({tab,isAdmin,irPara}){
   const [folha,setFolha]=useState(null);
-  const rot=Object.fromEntries(NAV_ITENS.concat([["admin","📊 Métricas"]]));
+  const rot=Object.fromEntries(NAV_ITENS.concat([["admin","Métricas"]]));
   const grupos={mais:NAV_MAIS.filter(k=>k!=="admin"||isAdmin)};
   const ativo = (NAV_PROVAS.indexOf(tab)>=0||tab==="provas") ? "provas" : (NAV_MAIS.indexOf(tab)>=0 ? "mais" : tab);
-  const botoes=[["inicio","🏠","Início"],["trilha","📚","Estudar"],["praticar","✍️","Questões"],["internato","🩺","Internato"],["provas","📝","Provas"],["mais","☰","Mais"]];
+  const botoes=[["inicio","Início"],["trilha","Estudar"],["praticar","Questões"],["provas","Provas"],["mais","Mais"]];
   const toque=(k)=>{ if(grupos[k]){ setFolha(f=>f===k?null:k); return; } setFolha(null); irPara(k); };
   useEffect(()=>{ try{ document.body.classList.toggle("folha-aberta",!!folha); }catch(e){} return ()=>{ try{ document.body.classList.remove("folha-aberta"); }catch(e){} }; },[folha]);
   useEffect(()=>{ if(!folha) return; const esc=e=>{ if(e.key==="Escape") setFolha(null); }; window.addEventListener("keydown",esc); return ()=>window.removeEventListener("keydown",esc); },[folha]);
@@ -6746,14 +6820,15 @@ function BarraInferior({tab,isAdmin,irPara}){
     {folha && <div className="nav-folha-fundo" onClick={()=>setFolha(null)}>
       <div className="nav-folha" onClick={e=>e.stopPropagation()} role="dialog" aria-label={folha==="provas"?"Provas":"Mais opções"}>
         <div className="nav-folha-tit">{folha==="provas"?"Provas e bancas":"Mais"}</div>
-        <div className="nav-folha-grade">
-          {grupos[folha].map(k=><button key={k} className={tab===k?"on":""} onClick={()=>{ setFolha(null); irPara(k); }}>{rot[k]||k}</button>)}
-        </div>
+        {NAV_GRUPOS.filter(g=>g[0]==="Internato").concat(NAV_GRUPOS.filter(g=>g[0]&&g[0]!=="Internato")).map(([t,its])=>{ const ks=its.map(x=>x[0]).filter(k=>grupos[folha].indexOf(k)>=0); if(!ks.length) return null;
+          return <div key={t} className="nav-folha-grp"><div className="nav-folha-sub">{t}</div>
+            {ks.map(k=><button key={k} className={tab===k?"on":""} onClick={()=>{ setFolha(null); irPara(k); }}><IconeNav k={k}/><span>{rot[k]||k}</span></button>)}</div>; })}
+        {isAdmin && <div className="nav-folha-grp"><button className={tab==="admin"?"on":""} onClick={()=>{ setFolha(null); irPara("admin"); }}><IconeNav k="admin"/><span>Métricas</span></button></div>}
       </div>
     </div>}
     <nav className="nav-rodape" id="tour-navbar" aria-label="Menu principal">
-      {botoes.map(([k,ic,l])=><button key={k} className={(folha?folha===k:ativo===k)?"on":""} aria-current={ativo===k?"page":undefined} onClick={()=>toque(k)}>
-        <span className="ic" aria-hidden="true">{ic}</span><span className="lb">{l}</span></button>)}
+      {botoes.map(([k,l])=><button key={k} className={(folha?folha===k:ativo===k)?"on":""} aria-current={ativo===k?"page":undefined} onClick={()=>toque(k)}>
+        <span className="ic" aria-hidden="true"><IconeNav k={k}/></span><span className="lb">{l}</span></button>)}
     </nav>
   </React.Fragment>;
 }
@@ -9413,7 +9488,7 @@ function OSCEEstacao({caso, onVoltar}){
 
 /* =================== PRATICAR (hub: treinar + simulado + foto) =================== */
 function Praticar(props){
-  const [modo,setModo]=useState("treinar");
+  const [modo,setModo]=useState(()=>{ try{ const m=window.__PRATICAR_MODO; window.__PRATICAR_MODO=null; if(m) return m; }catch(e){} return "treinar"; });
   const sub=[["treinar","Questões"],["marcadas","⭐ Marcadas"],["semana","🏆 Simulado da semana"],["simulado","Simulado"],["enamed","Simulado ENAMED"],["raiox","🔎 Raio-X da banca"],["resolver","Resolver por foto"]];
   return <div>
     <div className="card" style={{marginBottom:14,background:"var(--panel2)"}}>
