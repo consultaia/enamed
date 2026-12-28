@@ -2103,7 +2103,7 @@ function schedule(prev,ok){
   return {ef,intervalo,reps,due:new Date(Date.now()+intervalo*86400000).toISOString()};
 }
 function Bar({pct,color}){return <div className="bar"><i style={{width:Math.max(2,pct)+"%",background:color||"var(--acc)"}}/></div>}
-const sem=p=>p>=70?"var(--acc)":p>=50?"var(--warn)":"var(--bad)";
+const sem=p=>p>=70?"var(--ok)":p>=50?"var(--warn)":"var(--bad)";
 const dias=iso=>Math.floor((Date.now()-new Date(iso).getTime())/86400000);
 
 /* =================== ROOT =================== */
@@ -2544,7 +2544,7 @@ function RodizioSprint({qs, label, registrar, onVoltar, sessaoMeta}){
         <h2 style={{fontSize:28,marginTop:6}}>{nota}% <span className="muted" style={{fontSize:16,fontWeight:400}}>({acertos}/{log.length})</span></h2>
         <div className="muted" style={{fontSize:13,marginTop:2}}>Seus tópicos — do mais fraco ao mais forte:</div>
         <div style={{marginTop:14,display:"grid",gap:9}}>
-          {linhas.map(l=>{ const cor=l.pct>=70?"var(--acc)":l.pct>=50?"var(--warn)":"var(--bad)";
+          {linhas.map(l=>{ const cor=l.pct>=70?"var(--ok)":l.pct>=50?"var(--warn)":"var(--bad)";
             return <div key={l.t}>
               <div className="row" style={{justifyContent:"space-between",fontSize:13,marginBottom:3,gap:8}}>
                 <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{l.t}</span>
@@ -2615,7 +2615,7 @@ function SetupAviso(){
 }
 
 /* Paletas de cor: cada uma redefine as variáveis em index.html (html[data-tema=...]). */
-const TEMAS=[["escuro","🌙","Escuro","#0d1618","#3ddc97"],["claro","☀","Claro","#f4f7f6","#0f9d6b"],["sepia","📜","Sépia","#f3ead8","#2f7d5b"],
+const TEMAS=[["escuro","🌙","Escuro","#0d1618","#3ddc97"],["claro","☀","Claro","#f4f7f6","#0f9d6b"],["sepia","📜","Sépia","#f3ead8","#2f7d5b"],["vinho","🍷","Papel e vinho","#efe6d6","#7a1f2b"],["vinho_noite","🌙","Vinho noturno","#17120f","#e0848f"],
   ["azul","🌌","Azul noturno","#0e1626","#6ea8ff"],["grafite","🖤","Grafite","#141516","#f0a35e"],["contraste","◐","Alto contraste","#000000","#ffe600"],["vibrante","🌈","Vibrante","#faf7f4","#e8378a"],["vibrante_branco","🤍","Vibrante branco","#ffffff","#2541c8"]];
 function SeletorTema({tema,setTema}){
   const [aberto,setAberto]=useState(false);
@@ -3280,11 +3280,11 @@ function MapaQuestoes({fila,i,resp,onIr}){
   return <div style={{margin:"8px 0 10px"}}>
     <span className="link" style={{fontSize:13}} onClick={()=>setAberto(a=>!a)}>🔢 {aberto?"Fechar o mapa":"Ver as questões"} · {feitas} de {fila.length} feitas{feitas?" · "+certas+" certas":""}</span>
     {aberto && <div className="card" style={{padding:12,marginTop:8}}>
-      <div className="muted" style={{fontSize:12,marginBottom:8}}>Toque no número para ir à questão. <span style={{color:"var(--acc)"}}>■</span> acertou · <span style={{color:"var(--bad)"}}>■</span> errou · as respondidas abrem já corrigidas.</div>
+      <div className="muted" style={{fontSize:12,marginBottom:8}}>Toque no número para ir à questão. <span style={{color:"var(--ok)"}}>■</span> acertou · <span style={{color:"var(--bad)"}}>■</span> errou · as respondidas abrem já corrigidas.</div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(40px,1fr))",gap:6,maxHeight:220,overflowY:"auto"}}>
         {fila.map((qq,n)=>{ const r=resp[qq.id]; const atual=n===i;
           const st={padding:"7px 0",fontSize:13,fontWeight:600,borderRadius:8,cursor:"pointer",border:"1px solid var(--line)",background:atual?"var(--acc)":"transparent",color:atual?"#06120e":"inherit"};
-          if(r&&!atual){ st.borderColor=r.ok?"var(--acc)":"var(--bad)"; st.color=r.ok?"var(--acc)":"var(--bad)"; }
+          if(r&&!atual){ st.borderColor=r.ok?"var(--ok)":"var(--bad)"; st.color=r.ok?"var(--ok)":"var(--bad)"; }
           return <button key={qq.id+"_"+n} type="button" style={st} onClick={()=>{ onIr(n); setAberto(false); }}>{n+1}</button>; })}
       </div>
     </div>}
@@ -4928,11 +4928,11 @@ function PrimeiraQuestao({qs,registrar,uid,pedirAvisos,onContinuar}){
       return <button key={i} type="button" onClick={()=>escolher(i)} disabled={resp}
         style={{display:"block",width:"100%",textAlign:"left",padding:"12px 14px",marginBottom:8,borderRadius:12,fontSize:14.5,lineHeight:1.45,
           background:certa?"rgba(61,220,151,.14)":errada?"rgba(255,99,99,.12)":"var(--panel2)",
-          border:"1.5px solid "+(certa?"var(--acc)":errada?"var(--bad)":"var(--line, transparent)"),color:"var(--ink)",cursor:resp?"default":"pointer"}}>
+          border:"1.5px solid "+(certa?"var(--ok)":errada?"var(--bad)":"var(--line, transparent)"),color:"var(--ink)",cursor:resp?"default":"pointer"}}>
         <b>{L[i]})</b> {a}{certa?" ✓":errada?" ✗":""}</button>; })}
     {!resp && <div className="muted" style={{fontSize:12.5}}>Toque na alternativa que você marcaria.</div>}
     {resp && <div style={{marginTop:6}}>
-      <div style={{fontSize:16,fontWeight:700,color:ok?"var(--acc)":"var(--bad)"}}>{ok?"Acertou!":"Não foi dessa vez."}</div>
+      <div style={{fontSize:16,fontWeight:700,color:ok?"var(--ok)":"var(--bad)"}}>{ok?"Acertou!":"Não foi dessa vez."}</div>
       <div style={{fontSize:14,lineHeight:1.55,marginTop:6}}>{q.coment}</div>
       {!ok && <div className="muted" style={{fontSize:12.5,marginTop:6}}>Ela já foi para o seu caderno de erros, para revisar depois.</div>}
       <button className="btn" style={{marginTop:14,width:"100%",fontSize:16,padding:"14px 16px"}} onClick={()=>{ try{ window.__funil&&window.__funil("primeira_questao_continuar"); }catch(e){} onContinuar(lista.slice(1)); }}>Próxima questão →</button>
@@ -6337,9 +6337,10 @@ function Pomodoro(){
     const w=(el&&el.offsetWidth)||150, h=(el&&el.offsetHeight)||48;
     const W=(typeof window!=="undefined"&&window.innerWidth)||360;
     const H=(typeof window!=="undefined"&&window.innerHeight)||700;
-    /* com a coluna lateral fixa, a esquerda deixa de ser area livre */
+    /* coluna lateral aberta: o canto de baixo dela é livre (os itens acabam antes), então o botão fica ali e não cobre o conteúdo;
+       recolhida (76 px) o botão não cabe nela */
     const recolhida=(typeof document!=="undefined")&&document.body.classList.contains("nav-recolhida");
-    const xmin = W>=1100 ? (recolhida ? 76 : (W>=1280 ? 258 : 222)) : 8;
+    const xmin = (W>=1100 && recolhida) ? 76 : 8;
     return { x:Math.min(Math.max(xmin,p.x), Math.max(xmin,W-w-8)),
              y:Math.min(Math.max(8,p.y), Math.max(8,H-h-(W<1100?86:8))) };
   };
@@ -6631,8 +6632,8 @@ function AnaliseAlternativas({q,sel,pronta}){
   return <div className="block" style={{marginTop:10}}>
     <div className="tag" style={{color:"var(--acc)",marginBottom:8}}>🔍 ANÁLISE DAS ALTERNATIVAS</div>
     {q.alts.map((a,i)=>{ const ok=i===q.correta; const t=(res[L[i]]||"").replace(/^(CORRETA|ERRADA|INCORRETA)\s*[—\-–:]\s*/i,"");
-      return <div key={i} style={{marginTop:i?10:0,paddingLeft:10,borderLeft:"3px solid "+(ok?"var(--acc)":"var(--bad)")}}>
-        <div style={{fontSize:13.5,fontWeight:700,color:ok?"var(--acc)":"var(--bad)"}}>{L[i]} · {ok?"✓ Correta":"✗ Errada"}{i===sel&&!ok?" (você marcou)":""}</div>
+      return <div key={i} style={{marginTop:i?10:0,paddingLeft:10,borderLeft:"3px solid "+(ok?"var(--ok)":"var(--bad)")}}>
+        <div style={{fontSize:13.5,fontWeight:700,color:ok?"var(--ok)":"var(--bad)"}}>{L[i]} · {ok?"✓ Correta":"✗ Errada"}{i===sel&&!ok?" (você marcou)":""}</div>
         <div style={{fontSize:14,lineHeight:1.55,marginTop:2}}>{t?<TextoComentario t={t}/>:<span className="muted">{ok&&pronta?"Explicada no comentário acima.":"Sem análise para esta letra."}</span>}</div></div>; })}
     {!pronta&&<div className="muted" style={{fontSize:11.5,marginTop:8}}>Análise gerada por IA a partir do gabarito oficial. Confira condutas na diretriz.</div>}
   </div>;
@@ -6657,7 +6658,7 @@ function QuestionCard({q,onResp,indice,total,selInicial}){
       return <button key={i} className={c} disabled={sel!==null} onClick={()=>{const ok=q.anulada?true:(i===q.correta);registrarSeq(ok);try{ (window.__ULT_ALT=window.__ULT_ALT||{})[q.id]=i; }catch(e){} setSel(i);onResp(q,ok,i);}}><b style={{opacity:.7,marginRight:8}}>{L[i]}</b>{a}{sel!==null&&pctAlt&&<span style={{float:"right",marginLeft:8,fontSize:12.5,fontWeight:700,opacity:.85}}>{pctAlt.pct[i]||0}%</span>}</button>;})}
     {sel!==null&&pctAlt&&<div className="muted" style={{fontSize:11.5,textAlign:"center",margin:"2px 0 6px"}}>Quanto dos alunos do app marcou cada alternativa ({pctAlt.n} respostas).</div>}
     {sel!==null&&!q.anulada&&<SeletorModoComent modo={modo} setModo={setModo}/>}
-    {sel!==null&&<div className="comment"><OuvirCorrecao frase={frase} q={q}/><b style={{color:q.anulada?"var(--warn)":(sel===q.correta?"var(--acc)":"var(--bad)")}}>{frase}</b>{
+    {sel!==null&&<div className="comment"><OuvirCorrecao frase={frase} q={q}/><b style={{color:q.anulada?"var(--warn)":(sel===q.correta?"var(--ok)":"var(--bad)")}}>{frase}</b>{
       analise&&modo==="correta" ? <>{analise.intro&&<TextoComentario t={analise.intro}/>}{textoCorreta&&<div style={{marginTop:analise.intro?8:0}}><b style={{color:"var(--acc)"}}>Por que a {L[q.correta]} está correta: </b><TextoComentario t={textoCorreta.replace(/^(CORRETA|É a alternativa correta)\s*[.:—–-]?\s*/i,"")}/></div>}{analise.cauda&&<div style={{marginTop:8}}><TextoComentario t={analise.cauda}/></div>}</>
       : analise ? <>{analise.intro&&<TextoComentario t={analise.intro}/>}{analise.cauda&&<div style={{marginTop:8}}><TextoComentario t={analise.cauda}/></div>}{!analise.intro&&!analise.cauda&&<span className="muted">Veja a análise de cada alternativa abaixo.</span>}</>
       : (q.coment && String(q.coment).trim())
@@ -9276,7 +9277,7 @@ function OSCEEstacao({caso, onVoltar}){
 
   /* -------- resultado -------- */
   if(fase==="resultado" && resultado){
-    const cor = resultado.pct>=80?"var(--acc)":resultado.pct>=60?"var(--warn)":"var(--bad)";
+    const cor = resultado.pct>=80?"var(--ok)":resultado.pct>=60?"var(--warn)":"var(--bad)";
     return <div>
       <button className="btn ghost sm" onClick={onVoltar}>← Estações</button>
       <div style={{margin:"14px 0 10px"}}>
@@ -9334,8 +9335,8 @@ function OSCEEstacao({caso, onVoltar}){
       <div className="row" style={{justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap",marginTop:4}}>
         <h2 style={{fontSize:20,margin:0}}>Paciente simulado</h2>
         <span className="pill" title="Começa na sua primeira fala" style={{fontFamily:"var(--mono)",fontWeight:700,
-          color:!inicio?"var(--muted)":restante===0?"var(--bad)":restante<=60?"var(--warn)":"var(--acc)",
-          borderColor:!inicio?"var(--line)":restante===0?"var(--bad)":restante<=60?"var(--warn)":"var(--acc)"}}>⏱ {mmss(restante)}{!inicio?" · inicia na 1ª fala":""}</span>
+          color:!inicio?"var(--muted)":restante===0?"var(--bad)":restante<=60?"var(--warn)":"var(--ok)",
+          borderColor:!inicio?"var(--line)":restante===0?"var(--bad)":restante<=60?"var(--warn)":"var(--ok)"}}>⏱ {mmss(restante)}{!inicio?" · inicia na 1ª fala":""}</span>
       </div>
       {inicio && restante===0 && <div style={{fontSize:12.5,color:"var(--bad)",marginTop:6}}>Tempo esgotado: no OSCE real a estação terminaria aqui. Encerre e corrija para ver o que faltou.</div>}
       {inicio && restante>0 && restante<=60 && <div style={{fontSize:12.5,color:"var(--warn)",marginTop:6}}>Último minuto: verbalize a hipótese e a conduta.</div>}
@@ -9636,7 +9637,7 @@ function BoasVindasDiag({parado,horas,isPro,uid,onDiagnostico,onVerTudo}){
 /* Resultado do diagnóstico de boas-vindas: % de acerto e as 3 áreas mais fracas */
 function ResultadoDiag10({nota,acertos,total,fracas,onResumo,onFim}){
   useEffect(()=>{ try{ onResumo&&onResumo({pct:nota,acertos,total,fracas:fracas.map(f=>areaNome(f.a)),em:new Date().toISOString()}); }catch(e){} },[]);
-  const cor=p=>p<50?"var(--bad)":p<70?"var(--warn)":"var(--acc)";
+  const cor=p=>p<50?"var(--bad)":p<70?"var(--warn)":"var(--ok)";
   return <div>
     <div className="hero" style={{marginBottom:16}}>
       <div className="tag" style={{color:"var(--acc)"}}>Seu diagnóstico</div>
@@ -9723,7 +9724,7 @@ function Diagnostico({pool,registrar,onFim,modo,questoesFixas,flag,chave,rotulo,
         <div className="row" style={{justifyContent:"space-between",marginBottom:3}}>
           <span style={{fontSize:14}}>{areaNome(a.a)}</span><span className="muted" style={{fontSize:13}}>{a.c}/{a.t} ({a.pct}%)</span>
         </div>
-        <div className="bar"><i style={{width:a.pct+"%",background:a.pct<50?"var(--bad)":a.pct<70?"var(--warn)":"var(--acc)"}}/></div>
+        <div className="bar"><i style={{width:a.pct+"%",background:a.pct<50?"var(--bad)":a.pct<70?"var(--warn)":"var(--ok)"}}/></div>
       </div>)}
       {fracos.length>0 && <div className="card" style={{marginTop:16,borderColor:"var(--warn)"}}>
         <b style={{fontSize:15}}>🎯 Focar primeiro nestes temas</b>
@@ -9746,11 +9747,11 @@ function Diagnostico({pool,registrar,onFim,modo,questoesFixas,flag,chave,rotulo,
       </span>
     </div>
     {chave&&nav&&<div className="card" style={{padding:12,marginBottom:12}}>
-      <div className="muted" style={{fontSize:12,marginBottom:8}}>Toque no número para ir direto à questão. <span style={{color:"var(--acc)"}}>■</span> acertou · <span style={{color:"var(--bad)"}}>■</span> errou · progresso salvo neste aparelho.</div>
+      <div className="muted" style={{fontSize:12,marginBottom:8}}>Toque no número para ir direto à questão. <span style={{color:"var(--ok)"}}>■</span> acertou · <span style={{color:"var(--bad)"}}>■</span> errou · progresso salvo neste aparelho.</div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(40px,1fr))",gap:6}}>
         {prova.map((qq,n)=>{ const r=resp[qq.id]; const atual=n===i;
           const st={padding:"7px 0",fontSize:13,fontWeight:600,borderRadius:8,cursor:"pointer",border:"1px solid var(--line)",background:atual?"var(--acc)":"transparent",color:atual?"#fff":"inherit"};
-          if(r&&!atual){ st.borderColor=r.ok?"var(--acc)":"var(--bad)"; st.color=r.ok?"var(--acc)":"var(--bad)"; }
+          if(r&&!atual){ st.borderColor=r.ok?"var(--ok)":"var(--bad)"; st.color=r.ok?"var(--ok)":"var(--bad)"; }
           return <button key={qq.id} style={st} onClick={()=>irPara(n)}>{n+1}</button>; })}
       </div>
     </div>}
@@ -9808,7 +9809,7 @@ function Simulado({pool,registrar,isPro}){
         <span className="muted" style={{fontSize:13}}>{prova.length} questões · Gabarito:</span>
         <button className={"btn sm "+(naHora?"":"ghost")} onClick={()=>setNaHora(true)}>Na hora</button>
         <button className={"btn sm "+(!naHora?"":"ghost")} onClick={()=>setNaHora(false)}>Só no fim</button>
-        {naHora&&nResp>0&&<span className="pill" style={{marginLeft:"auto",color:pctAte>=70?"var(--acc)":pctAte>=50?"var(--warn)":"var(--bad)",borderColor:"currentColor",fontWeight:700}}>✓ {certasAte}/{nResp} · {pctAte}%</span>}
+        {naHora&&nResp>0&&<span className="pill" style={{marginLeft:"auto",color:pctAte>=70?"var(--ok)":pctAte>=50?"var(--warn)":"var(--bad)",borderColor:"currentColor",fontWeight:700}}>✓ {certasAte}/{nResp} · {pctAte}%</span>}
       </div></div>}
     {prova.map((q,idx)=><div key={q.id} className="card" style={{marginBottom:14}}>
       <div className="row" style={{gap:8,marginBottom:8}}><span className="muted" style={{fontSize:13}}>{idx+1}.</span><span className="pill" style={{color:"var(--acc)",borderColor:"var(--acc)"}}>{areaNome(q.area)}</span></div>
@@ -10031,7 +10032,7 @@ function RunnerEnamed({prova, gabModo:gabInicial, registrar, onVoltar, travarGab
   const pctAte=respondidas?Math.round(certasAte/respondidas*100):0;
   const acertos=qs.filter(q=>q.anulada||resp[q.id]===q.correta).length;
   const pct=Math.round(acertos/qs.length*100);
-  const cor=pct>=70?"var(--acc)":pct>=50?"var(--warn)":"var(--bad)";
+  const cor=pct>=70?"var(--ok)":pct>=50?"var(--warn)":"var(--bad)";
 
   return <div>
     {/* barra fixa: voltar + cronômetro + progresso */}
@@ -10058,7 +10059,7 @@ function RunnerEnamed({prova, gabModo:gabInicial, registrar, onVoltar, travarGab
         <span className="muted" style={{fontSize:13}}>Gabarito:</span>
         <button className={"btn sm "+(gabModo==="imediato"?"":"ghost")} onClick={()=>setGabModo("imediato")}>Na hora</button>
         <button className={"btn sm "+(gabModo==="fim"?"":"ghost")} onClick={()=>setGabModo("fim")}>Só no fim</button>
-        {gabModo==="imediato" && respondidas>0 && <span className="pill" style={{marginLeft:"auto",color:pctAte>=70?"var(--acc)":pctAte>=50?"var(--warn)":"var(--bad)",borderColor:"currentColor",fontWeight:700}}>✓ {certasAte}/{respondidas} · {pctAte}%</span>}
+        {gabModo==="imediato" && respondidas>0 && <span className="pill" style={{marginLeft:"auto",color:pctAte>=70?"var(--ok)":pctAte>=50?"var(--warn)":"var(--bad)",borderColor:"currentColor",fontWeight:700}}>✓ {certasAte}/{respondidas} · {pctAte}%</span>}
       </div>
       {gabModo==="imediato" && <div className="muted" style={{fontSize:12,marginTop:6}}>Cada questão mostra a resposta certa e o comentário assim que você responde.</div>}
     </div>}
@@ -10122,7 +10123,7 @@ function RelatorioSimulado({qs,resp}){
     const pool=(window.__ALLQ||[]).filter(q=>q&&temas.has(q.tema)&&!ids.has(q.id)&&!q.anulada);
     const base=pool.length>=5?pool:(window.__ALLQ||[]).filter(q=>q&&dados.fracos.some(t=>t.area===q.area)&&!ids.has(q.id)&&!q.anulada);
     try{ window.__TREINAR_GEMEAS&&window.__TREINAR_GEMEAS(base.slice().sort(()=>Math.random()-0.5).slice(0,30),"Simulado · temas que mais derrubaram"); }catch(e){} };
-  const cor=p=>p>=70?"var(--acc)":p>=50?"var(--warn)":"var(--bad)";
+  const cor=p=>p>=70?"var(--ok)":p>=50?"var(--warn)":"var(--bad)";
   return <div className="card" style={{marginBottom:14}}>
     <div className="tag" style={{color:"var(--acc)",marginBottom:10}}>📊 RELATÓRIO DO SIMULADO</div>
     {dados.areas.map(a=><div key={a.k} style={{marginBottom:8}}>
@@ -10696,7 +10697,7 @@ function GerarQuestao({uid,onSalvar}){
       <div style={{fontSize:15.5,lineHeight:1.6,marginBottom:6}}>{q.enunciado}</div>
       {q.alternativas.map((a,i)=>{let c="alt";if(sel!==null){if(i===q.correta)c+=" correct";else if(i===sel)c+=" wrong";else c+=" dim";}
         return <button key={i} className={c} disabled={sel!==null} onClick={()=>setSel(i)}><b style={{opacity:.7,marginRight:8}}>{L[i]}</b>{a}</button>;})}
-      {sel!==null && <div className="comment"><b style={{color:sel===q.correta?"var(--acc)":"var(--bad)"}}>{sel===q.correta?"Correto. ":"Incorreto. "}</b><TextoComentario t={q.comentario}/></div>}
+      {sel!==null && <div className="comment"><b style={{color:sel===q.correta?"var(--ok)":"var(--bad)"}}>{sel===q.correta?"Correto. ":"Incorreto. "}</b><TextoComentario t={q.comentario}/></div>}
       <div className="row" style={{marginTop:14}}>
         <button className="btn ghost sm" onClick={gerar}>Gerar outra</button>
         <button className="btn sm" disabled={salvou} onClick={salvar}>{salvou?"Salva no banco ✓":"Salvar no meu banco"}</button>
