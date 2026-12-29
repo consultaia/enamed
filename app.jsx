@@ -2495,7 +2495,7 @@ function CartaoProva({p,flag,abrir,mostrarUF}){
     <b>{tit}{sub&&<small>{sub}</small>}</b>
     <span className="pv-meta">{p.qs.length} questões
       {feita&&!pg&&<span className="pv-selo ok">Feita · {Math.round(feita.ac/feita.total*100)}%</span>}
-      {pg&&<span className="pv-selo">{pg.n>0?pg.n+" de "+p.qs.length:"Aberta"}</span>}</span>
+      {pg&&<span className="pv-selo">{pg.n>0?pg.n+(pg.n===1?" respondida":" respondidas"):"Aberta"}</span>}</span>
     {pg&&<span className="bar" style={{marginTop:8,height:6}}><i style={{width:Math.max(pct,2)+"%",background:"var(--acc)"}}/></span>}
     <span className="pv-acao">{pg?(pg.n>0?(sub?"Continuar":"Continuar da questão "+Math.min(pg.i+1,p.qs.length)):"Começar"):feita?"Refazer":"Começar"} ›</span>
   </button>;
@@ -6410,11 +6410,27 @@ function Pomodoro(){
   const [agora,setAgora]=useState(Date.now());
   /* ---- posicao flutuante: arrastavel no mouse e no toque, e lembrada ---- */
   const POSKEY="preceptor_pomo_pos";
-  const [pos,setPos]=useState(()=>{
-    try{ const v=JSON.parse(PLS.get(POSKEY)||"null"); if(v&&typeof v.x==="number"&&typeof v.y==="number") return v; }catch(e){}
-    try{ const W=window.innerWidth||360; return {x:14,y:Math.max(8,(window.innerHeight||700)-(W<1100?150:76))}; }catch(e){ return {x:14,y:400}; }
+  /* ao soltar, o botão gruda num dos cantos de baixo (esquerdo ou direito, ao lado da lupa):
+     nunca fica parado no meio da tela cobrindo título ou conteúdo. Posições antigas
+     (x/y livres) viram o canto mais próximo. */
+  const [canto,setCanto]=useState(()=>{
+    try{ const v=JSON.parse(PLS.get(POSKEY)||"null");
+      if(v&&(v.canto==="esq"||v.canto==="dir")) return v.canto;
+      if(v&&typeof v.x==="number") return (v.x+75)<((window.innerWidth||360)/2)?"esq":"dir"; }catch(e){}
+    return "esq";
   });
   const elRef=useRef(null), dragRef=useRef(null), arrastouRef=useRef(false);
+  const noCanto=(c)=>{
+    const el=elRef.current;
+    const w=(el&&el.offsetWidth)||150, h=(el&&el.offsetHeight)||48;
+    const W=(typeof window!=="undefined"&&window.innerWidth)||360;
+    const H=(typeof window!=="undefined"&&window.innerHeight)||700;
+    const recolhida=(typeof document!=="undefined")&&document.body.classList.contains("nav-recolhida");
+    const xmin=(W>=1100 && recolhida) ? 76 : 14;
+    const x=c==="dir" ? Math.max(xmin,W-w-(W<1100?82:90)) : xmin;
+    return {x, y:Math.max(8,H-h-(W<1100?96:16))};
+  };
+  const [pos,setPos]=useState(()=>noCanto(canto));
   const limitar=(p)=>{
     const el=elRef.current;
     const w=(el&&el.offsetWidth)||150, h=(el&&el.offsetHeight)||48;
@@ -6428,9 +6444,10 @@ function Pomodoro(){
              y:Math.min(Math.max(8,p.y), Math.max(8,H-h-(W<1100?86:8))) };
   };
   /* reenquadra ao abrir/fechar (muda de tamanho) e quando a janela muda */
-  useEffect(()=>{ setPos(p=>limitar(p)); },[aberto]);
+  useEffect(()=>{ setPos(limitar(noCanto(canto))); },[aberto,canto]);
+  useEffect(()=>{ const t=setTimeout(()=>setPos(limitar(noCanto(canto))),50); return ()=>clearTimeout(t); },[]);
   useEffect(()=>{
-    const ajusta=()=>setPos(p=>limitar(p));
+    const ajusta=()=>setPos(limitar(noCanto(canto)));
     window.addEventListener("resize",ajusta);
     window.addEventListener("orientationchange",ajusta);
     return ()=>{window.removeEventListener("resize",ajusta);window.removeEventListener("orientationchange",ajusta);};
@@ -6452,7 +6469,8 @@ function Pomodoro(){
   const emCima=(e)=>{
     const d=dragRef.current; dragRef.current=null;
     try{ e.currentTarget.releasePointerCapture(e.pointerId); }catch(_e){}
-    if(d&&d.moveu){ arrastouRef.current=true; setPos(p=>{ const q=limitar(p); try{PLS.set(POSKEY,JSON.stringify(q));}catch(_e){} return q; }); }
+    if(d&&d.moveu){ arrastouRef.current=true; const W=window.innerWidth||360; const el=elRef.current; const w=(el&&el.offsetWidth)||150;
+      const c=(e.clientX-d.dx+w/2)<W/2?"esq":"dir"; setCanto(c); setPos(limitar(noCanto(c))); try{PLS.set(POSKEY,JSON.stringify({canto:c}));}catch(_e){} }
   };
   const alcaArrasto={onPointerDown:emBaixo,onPointerMove:emMovimento,onPointerUp:emCima,onPointerCancel:emCima,
                      style:{touchAction:"none",userSelect:"none",cursor:"grab"}};
@@ -6463,7 +6481,7 @@ function Pomodoro(){
   const setSoFoco=(v)=>{ setSoFocoS(v); try{ const o=JSON.parse(PLS.get(SOM_KEY)||"null")||{}; PLS.set(SOM_KEY,JSON.stringify({...o,soFoco:v})); }catch(e){} };
   useEffect(()=>{ SomFoco.silenciar(soFoco && !(st.rodando && st.modo==="foco")); },[soFoco,st.rodando,st.modo]);
   /* o painel cresce ao escolher um som: reenquadra para não sair da tela */
-  useEffect(()=>{ setPos(p=>limitar(p)); },[som.tipo,som.mudo]);
+  useEffect(()=>{ setPos(limitar(noCanto(canto))); },[som.tipo,som.mudo]);
 
   useEffect(()=>{ const i=setInterval(()=>setAgora(Date.now()),500);
     /* ao voltar para o app (aba/celular), atualiza na hora em vez de esperar o próximo tique */
