@@ -8465,6 +8465,7 @@ function OSCE({onVoltar}){
       <div className="muted" style={{fontSize:13.5,marginTop:6,lineHeight:1.55}}>
         Você conversa com um paciente simulado por IA (anamnese → exame → hipótese → exames → conduta) e, ao encerrar, o examinador corrige o checklist e dá feedback. Escolha a área e o tema.
       </div>
+      <AvisoIA/>
     </div>
 
     <GuiaOSCE area={areaSel}/>
@@ -10596,7 +10597,7 @@ function TiraDuvida({tema,contexto}){
   };
   return <div className="block b-mne" style={{marginTop:10}}>
     <b>Não entendeu algo? Pergunte</b>
-    <div className="muted" style={{fontSize:12,margin:"4px 0 10px"}}>A IA explica no seu nível, sobre {tema.toLowerCase()}.</div>
+    <div className="muted" style={{fontSize:12,margin:"4px 0 10px"}}>A IA explica no seu nível, sobre {tema.toLowerCase()}. <AvisoIA curto/></div>
     {msgs.map((m,i)=><div key={i} style={{marginBottom:8}}>
       <div className="muted" style={{fontSize:11}}>{m.quem==="voce"?"Você":"Explicação"}</div>
       <div style={{fontSize:14,lineHeight:1.55}}>{m.txt}</div>
@@ -10605,6 +10606,15 @@ function TiraDuvida({tema,contexto}){
       <input value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>e.key==="Enter"&&perguntar()} placeholder="Ex.: por que o pulmão compensa mais rápido que o rim?" style={{flex:1}}/>
       <button className="btn sm" disabled={busy||!q.trim()} onClick={perguntar}>{busy?"...":"Perguntar"}</button>
     </div>
+  </div>;
+}
+
+/* Aviso dos recursos com IA: têm limite de uso e dependem de um serviço externo com cota.
+   Números iguais aos do Worker (LIMITE_POR_DIA 400, LIMITE_POR_MINUTO 20, LIMITE_LIVE_DIA 15). */
+function AvisoIA({curto}){
+  if(curto) return <span>Recurso com IA, com limite de uso; se a cota do serviço de IA acabar, pode parar por um tempo.</span>;
+  return <div className="muted" style={{fontSize:12.5,marginTop:8,lineHeight:1.5,padding:"8px 11px",border:"1px dashed var(--line)",borderRadius:10}}>
+    ⓘ <b>Recurso com IA, de uso limitado.</b> Cada aluno tem um limite diário (até 15 conversas por voz por dia) e o serviço de IA tem uma cota de uso: se ela acabar, a IA para por um tempo. Questões, aulas, provas e revisões continuam funcionando normalmente.
   </div>;
 }
 
